@@ -37,13 +37,17 @@ window.MapHelpers = (function() {
         return (val - cb.min) / (cb.max - cb.min);
     }
 
-    function waitForMapKit(cb) {
+    function waitForMapKit(cb, onFail) {
         if (typeof mapkit !== "undefined") { cb(); return; }
         var tries = 0;
         var iv = setInterval(function() {
             tries++;
             if (typeof mapkit !== "undefined") { clearInterval(iv); cb(); }
-            else if (tries > 100) { clearInterval(iv); console.warn("MapKit JS failed to load"); }
+            else if (tries > 100) {
+                clearInterval(iv);
+                console.warn("MapKit JS failed to load");
+                if (onFail) onFail();
+            }
         }, 100);
     }
 

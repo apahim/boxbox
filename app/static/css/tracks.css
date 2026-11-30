@@ -1,0 +1,146 @@
+/* Track pages — styles extracted from the track detail template.
+ * Design-system pieces (stat boxes, section headings) mirror the
+ * dashboard conventions in dashboard.css. */
+
+/* ---- Stat strip ---- */
+.detail-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 1.25rem; }
+.stat-box { background: var(--bb-surface); border: 1px solid var(--bb-border); border-radius: 8px; padding: 10px 14px; }
+.stat-box .stat-value { font-size: 1.4rem; font-weight: 700; color: var(--bb-text); }
+.stat-box .stat-label { font-size: 0.68rem; color: var(--bb-text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* stat-box entrance: the hide state is JS-applied (.stat-anim)
+ * so boxes stay visible when scripts fail or are disabled */
+.stat-box.stat-anim { opacity: 0; transform: translateY(6px);
+    transition: opacity .5s ease, transform .5s ease; }
+.stat-box.stat-anim.stat-in { opacity: 1; transform: none; }
+
+/* ---- Section headings (dashboard-style red accent) ---- */
+.section-heading { font-size: 0.95rem; font-weight: 600; margin: 1.5rem 0 0.75rem;
+    display: flex; align-items: center; gap: 6px;
+    border-left: 4px solid var(--bb-red); padding-left: 12px; }
+.section-desc { color: var(--bb-text-muted); margin-bottom: 1rem; }
+
+/* ---- Track info rows ---- */
+.info-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0;
+    border-bottom: 1px solid var(--bb-border); font-size: 0.9rem; }
+.info-row:last-child { border-bottom: none; }
+.info-row .info-label { color: var(--bb-text-muted); }
+.info-row .info-value { text-align: right; }
+
+/* ---- Map (shared by the DNA hero and the plain track row) ---- */
+#map-container { width: 100%; height: 420px; position: relative; background: var(--bb-surface-alt);
+    border-radius: 8px; overflow: hidden; }
+#map-container .mk-map { width: 100%; height: 100%; }
+.map-loading { display: flex; align-items: center; justify-content: center;
+    height: 100%; color: var(--bb-text-muted); gap: 8px; }
+.map-fallback { display: flex; flex-direction: column; align-items: center;
+    justify-content: center; height: 100%; color: var(--bb-text-muted);
+    gap: 8px; text-align: center; padding: 1rem; }
+.map-fallback .bi { font-size: 2rem; color: var(--bb-text-dim); }
+.map-fallback p { margin: 0; font-size: 0.85rem; }
+@media (max-width: 576px) { #map-container { height: 280px; } }
+
+/* ---- Track DNA hero: sticky map beside the content it drives ---- */
+@media (min-width: 992px) {
+    .dna-map-sticky { position: sticky; top: 1rem; }
+}
+
+/* circuit badge next to the track name */
+.track-badge { display: inline-flex; color: var(--bb-text-muted); }
+.track-badge svg { width: 42px; height: 42px; }
+
+/* ---- DNA card pieces ---- */
+.dna-elevation { width: 100%; height: 240px; }
+
+/* lap strip: the circuit unrolled, 0 -> lap length */
+.dna-strip { position: relative; height: 88px; margin-top: 4px;
+    user-select: none; }
+.dna-strip svg { position: absolute; inset: 0; width: 100%; height: 60px; }
+.dna-strip .strip-label { position: absolute; transform: translateX(-50%);
+    font-size: 0.62rem; font-weight: 600; color: var(--bb-text-muted);
+    pointer-events: none; white-space: nowrap; }
+.dna-strip .strip-label.zone { color: #e74c3c; top: 0; }
+.dna-strip .strip-label.corner { bottom: 0; }
+.dna-strip .strip-seg { cursor: pointer; }
+.dna-strip .strip-seg:hover { opacity: 1 !important; }
+.dna-strip-cursor { position: absolute; top: -4px; bottom: 18px; width: 2px;
+    background: #f59e0b; border-radius: 1px; box-shadow: 0 0 6px rgba(245,158,11,0.8);
+    pointer-events: none; display: none; }
+.dna-strip .strip-seg.strip-hi { opacity: 1 !important;
+    stroke: #fff; stroke-width: 1; }
+.dna-strip .strip-seg.passed { opacity: 1 !important; }
+
+/* driving notes: corner-by-corner walkthrough */
+.dna-notes { display: grid; gap: 6px; }
+.dna-note { padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--bb-surface-alt); cursor: default;
+    transition: background .15s ease, border-color .15s ease; }
+.dna-note:hover, .dna-note.dna-note-active {
+    background: rgba(59,130,246,0.08);
+    border-color: rgba(59,130,246,0.4); }
+.dna-note-title { font-weight: 600; font-size: 0.88rem; }
+.dna-note-text { font-size: 0.82rem;
+    color: var(--bb-text-muted); }
+
+/* sighting-lap callout */
+.dna-callout { flex: 1 1 auto; min-width: 0; font-size: 0.85rem;
+    font-weight: 600; color: var(--bb-text-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dna-callout.dna-callout-brake { color: #e74c3c; }
+
+/* DNA card loading skeleton */
+.dna-skel .dna-skel-bar { height: 12px; border-radius: 6px;
+    background: var(--bb-surface-alt); margin-bottom: 10px;
+    animation: dna-skel-pulse 1.4s ease-in-out infinite; }
+.dna-skel .dna-skel-bar:nth-child(2) { width: 75%; animation-delay: .15s; }
+.dna-skel .dna-skel-bar:nth-child(3) { width: 55%; animation-delay: .3s; }
+@keyframes dna-skel-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .dna-skel .dna-skel-bar { animation: none; } }
+
+/* replay marker on the map */
+.dna-replay-marker { width: 14px; height: 14px; border-radius: 50%;
+    background: #f59e0b; border: 2px solid #fff;
+    box-shadow: 0 0 10px rgba(245,158,11,0.95); }
+
+.dna-summary { background: var(--bb-surface-alt); border: 1px solid var(--bb-border);
+    border-radius: 8px; padding: 12px 14px; }
+.dna-headline { font-size: 0.95rem; font-weight: 600; }
+.dna-chip { font-size: 0.68rem; font-weight: 500; }
+.dna-blurb { font-size: 0.85rem; color: var(--bb-text); line-height: 1.45; }
+
+/* ---- Sessions table -> stacked cards on phones ---- */
+@media (max-width: 767.98px) {
+    .sessions-responsive { overflow-x: visible; }
+    .sessions-table thead { display: none; }
+    .sessions-table, .sessions-table tbody, .sessions-table tr, .sessions-table td { display: block; }
+    .sessions-table tr {
+        position: relative;
+        background: var(--bb-surface);
+        border: 1px solid var(--bb-border);
+        border-radius: 8px;
+        margin-bottom: 10px;
+        padding: 10px 12px 8px;
+    }
+    .sessions-table td { padding: 1px 0; border: none; font-size: 0.85rem; }
+    .sessions-table td[data-label="Date"] { font-weight: 600; font-size: 0.9rem; padding-right: 48px; }
+    .sessions-table td[data-label="Best Lap"]::before,
+    .sessions-table td[data-label="Clean Laps"]::before,
+    .sessions-table td[data-label="Top Speed"]::before,
+    .sessions-table td[data-label="Source"]::before {
+        content: attr(data-label) "  ";
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--bb-text-muted);
+        font-weight: 600;
+        margin-right: 4px;
+    }
+    .sessions-table td.cell-action {
+        position: absolute;
+        top: 8px;
+        right: 10px;
+        padding: 0;
+    }
+    .sessions-table td.cell-action .btn-sm { padding: 0.15rem 0.35rem; font-size: 0.75rem; }
+}

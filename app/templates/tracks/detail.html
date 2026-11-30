@@ -6,86 +6,7 @@
 {% if mapkit_token %}
 <script src="https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js" crossorigin async></script>
 {% endif %}
-<style>
-    .detail-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 1.25rem; }
-    .stat-box { background: var(--bb-surface); border: 1px solid var(--bb-border); border-radius: 8px; padding: 10px 14px; }
-    .stat-box .stat-value { font-size: 1.3rem; font-weight: 700; color: var(--bb-text); }
-    .stat-box .stat-label { font-size: 0.68rem; color: var(--bb-text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .info-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--bb-border); font-size: 0.9rem; }
-    .info-row:last-child { border-bottom: none; }
-    .info-row .info-label { color: var(--bb-text-muted); }
-    .info-row .info-value { text-align: right; }
-    #map-container { width: 100%; height: 420px; position: relative; background: var(--bb-surface-alt);
-        border-radius: 8px; overflow: hidden; }
-    #map-container .mk-map { width: 100%; height: 100%; }
-    @media (max-width: 576px) { #map-container { height: 280px; } }
-    .section-heading { font-size: 0.95rem; font-weight: 600; margin: 1.5rem 0 0.75rem; display: flex; align-items: center; gap: 6px; }
-    .dna-elevation { width: 100%; height: 240px; }
-    .track-badge { display: inline-flex; color: var(--bb-text-muted); }
-    .track-badge svg { width: 42px; height: 42px; }
-
-    /* lap strip: the circuit unrolled, 0 -> lap length */
-    .dna-strip { position: relative; height: 88px; margin-top: 4px;
-        user-select: none; }
-    .dna-strip svg { position: absolute; inset: 0; width: 100%; height: 60px; }
-    .dna-strip .strip-label { position: absolute; transform: translateX(-50%);
-        font-size: 0.62rem; font-weight: 600; color: var(--bb-text-muted);
-        pointer-events: none; white-space: nowrap; }
-    .dna-strip .strip-label.zone { color: #e74c3c; top: 0; }
-    .dna-strip .strip-label.corner { bottom: 0; }
-    .dna-strip .strip-seg { cursor: pointer; }
-    .dna-strip .strip-seg:hover { opacity: 1 !important; }
-    .dna-strip-cursor { position: absolute; top: -4px; bottom: 18px; width: 2px;
-        background: #f59e0b; border-radius: 1px; box-shadow: 0 0 6px rgba(245,158,11,0.8);
-        pointer-events: none; display: none; }
-    .dna-strip .strip-seg.strip-hi { opacity: 1 !important;
-        stroke: #fff; stroke-width: 1; }
-    .dna-strip .strip-seg.passed { opacity: 1 !important; }
-
-    /* driving notes: corner-by-corner walkthrough */
-    .dna-notes { display: grid; gap: 6px; }
-    .dna-note { padding: 6px 10px; border-radius: 8px;
-        border: 1px solid var(--bb-surface-alt); cursor: default;
-        transition: background .15s ease, border-color .15s ease; }
-    .dna-note:hover, .dna-note.dna-note-active {
-        background: rgba(59,130,246,0.08);
-        border-color: rgba(59,130,246,0.4); }
-    .dna-note-title { font-weight: 600; font-size: 0.88rem; }
-    .dna-note-text { font-size: 0.82rem;
-        color: var(--bb-text-muted); }
-
-    /* sighting-lap callout */
-    .dna-callout { flex: 1 1 auto; min-width: 0; font-size: 0.85rem;
-        font-weight: 600; color: var(--bb-text-muted);
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .dna-callout.dna-callout-brake { color: #e74c3c; }
-
-    /* DNA card loading skeleton */
-    .dna-skel .dna-skel-bar { height: 12px; border-radius: 6px;
-        background: var(--bb-surface-alt); margin-bottom: 10px;
-        animation: dna-skel-pulse 1.4s ease-in-out infinite; }
-    .dna-skel .dna-skel-bar:nth-child(2) { width: 75%; animation-delay: .15s; }
-    .dna-skel .dna-skel-bar:nth-child(3) { width: 55%; animation-delay: .3s; }
-    @keyframes dna-skel-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) {
-        .dna-skel .dna-skel-bar { animation: none; } }
-
-    /* replay marker on the map */
-    .dna-replay-marker { width: 14px; height: 14px; border-radius: 50%;
-        background: #f59e0b; border: 2px solid #fff;
-        box-shadow: 0 0 10px rgba(245,158,11,0.95); }
-
-    /* stat-box entrance: the hide state is JS-applied (.stat-anim)
-     * so boxes stay visible when scripts fail or are disabled */
-    .stat-box.stat-anim { opacity: 0; transform: translateY(6px);
-        transition: opacity .5s ease, transform .5s ease; }
-    .stat-box.stat-anim.stat-in { opacity: 1; transform: none; }
-    .dna-summary { background: var(--bb-surface-alt); border: 1px solid var(--bb-border);
-        border-radius: 8px; padding: 12px 14px; }
-    .dna-headline { font-size: 0.95rem; font-weight: 600; }
-    .dna-chip { font-size: 0.68rem; font-weight: 500; }
-    .dna-blurb { font-size: 0.85rem; color: var(--bb-text); line-height: 1.45; }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tracks.css') }}">
 {% endblock %}
 
 {% block content %}
@@ -93,7 +14,12 @@
 {% macro info_rows() %}
 <div class="info-row">
     <span class="info-label">Location</span>
-    <span class="info-value">{{ '%.5f'|format(track.lat) }}, {{ '%.5f'|format(track.lon) }}</span>
+    <span class="info-value">
+        <a href="https://maps.apple.com/?ll={{ track.lat }},{{ track.lon }}&q={{ track.name|urlencode }}"
+           target="_blank" rel="noopener" title="{{ '%.5f'|format(track.lat) }}, {{ '%.5f'|format(track.lon) }}">
+            Open in Maps <i class="bi bi-box-arrow-up-right"></i>
+        </a>
+    </span>
 </div>
 <div class="info-row">
     <span class="info-label">Timezone</span>
@@ -112,6 +38,20 @@
         <span class="text-muted">Not configured</span>
         {% endif %}
     </span>
+</div>
+{% endmacro %}
+{% macro map_block() %}
+<div id="map-container">
+    {% if mapkit_token %}
+    <div class="map-loading" id="map-loading">
+        <span class="spinner-border spinner-border-sm"></span> Loading map&hellip;
+    </div>
+    {% else %}
+    <div class="map-fallback">
+        <i class="bi bi-map"></i>
+        <p>Map unavailable — the MapKit token is missing or expired.</p>
+    </div>
+    {% endif %}
 </div>
 {% endmacro %}
 
@@ -154,10 +94,37 @@
     </div>
 </div>
 
+{% if is_official %}
+{# Track DNA hero: the map stays pinned beside the content that
+   drives it — replay, lap strip, driving notes and corner table
+   all animate overlays on this map. #track-dna provides the slots
+   that track-dna.js fills (#dna-main, #dna-lower). #}
+<div id="track-dna" data-track-id="{{ track.id }}" data-user-best-lap="{{ best_lap if best_lap is not none else '' }}"{% if compare_session_id %} data-compare-session="{{ compare_session_id }}"{% endif %}>
+    <h5 class="section-heading"><i class="bi bi-fingerprint" style="color:var(--bb-blue)"></i> Track DNA</h5>
+    <p class="text-muted section-desc" style="font-size:0.82rem;">
+        Track character from the admin-selected reference lap — what the
+        circuit is like to drive: corners, braking zones and elevation.
+    </p>
+    <div class="row g-3 mb-2">
+        <div class="col-lg-5">
+            <div class="dna-map-sticky">
+                {{ map_block() }}
+                <div class="card mt-3"><div class="card-body py-2">
+                    <h6 class="card-title mb-2"><i class="bi bi-info-circle" style="color:var(--bb-blue)"></i> Track Info</h6>
+                    {{ info_rows() }}
+                </div></div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card mb-3" id="dna-main-card" hidden><div class="card-body" id="dna-main"></div></div>
+            <div class="card" id="dna-lower-card" hidden><div class="card-body" id="dna-lower"></div></div>
+        </div>
+    </div>
+</div>
+{% else %}
 <div class="row g-3 mb-2">
-    {% if mapkit_token %}
     <div class="col-lg-8">
-        <div id="map-container"></div>
+        {{ map_block() }}
     </div>
     <div class="col-lg-4">
         <div class="card h-100"><div class="card-body">
@@ -165,53 +132,42 @@
             {{ info_rows() }}
         </div></div>
     </div>
-    {% else %}
-    <div class="col-12">
-        <div class="card"><div class="card-body">
-            {{ info_rows() }}
-        </div></div>
-    </div>
-    {% endif %}
 </div>
+{% endif %}
 
-{% if is_official %}
-<div id="track-dna" data-track-id="{{ track.id }}" data-user-best-lap="{{ best_lap if best_lap is not none else '' }}"{% if compare_session_id %} data-compare-session="{{ compare_session_id }}"{% endif %} hidden>
-    <h5 class="section-heading"><i class="bi bi-fingerprint" style="color:var(--bb-blue)"></i> Track DNA</h5>
-    <p class="text-muted" style="font-size:0.82rem;">
-        Track character from the admin-selected reference lap — what the
-        circuit is like to drive: corners, braking zones and elevation.
-    </p>
-</div>
+{% if lap_history|length > 1 %}
+<h5 class="section-heading" id="progression"><i class="bi bi-graph-up-arrow" style="color:var(--bb-blue)"></i> Lap Time Progression</h5>
+<div id="lap-progression" data-laps="{{ lap_history_json }}"></div>
 {% endif %}
 
 <h5 class="section-heading" id="sessions"><i class="bi bi-speedometer2" style="color:var(--bb-blue)"></i> Your Sessions Here</h5>
 
 {% if sessions %}
-<div class="table-responsive">
-    <table class="table table-hover">
+<div class="table-responsive sessions-responsive">
+    <table class="table table-hover sessions-table">
         <thead>
             <tr>
                 <th>Date</th>
                 <th>Best Lap</th>
-                <th class="d-none d-md-table-cell">Clean Laps</th>
-                <th class="d-none d-md-table-cell">Top Speed</th>
-                <th class="d-none d-lg-table-cell">Source</th>
+                <th>Clean Laps</th>
+                <th>Top Speed</th>
+                <th>Source</th>
                 <th></th>
             </tr>
         </thead>
         <tbody>
             {% for s in sessions %}
             <tr>
-                <td>{{ s.date.strftime('%-d %b %Y') }}{% if s.session_start %} · {{ s.session_start }}{% endif %}{% if s.needs_reingest %} <i class="bi bi-arrow-repeat" title="Needs reingestion — track corners were updated" style="color:var(--bb-amber)"></i>{% endif %}</td>
-                <td>{{ fmt_lap(s.best_lap_time) }}</td>
-                <td class="d-none d-md-table-cell">{{ s.clean_laps if s.clean_laps is not none else '—' }} / {{ s.total_laps if s.total_laps is not none else '—' }}</td>
-                <td class="d-none d-md-table-cell">{% if s.top_speed_kmh %}{{ '%.0f'|format(s.top_speed_kmh) }} km/h{% else %}—{% endif %}</td>
-                <td class="d-none d-lg-table-cell">
+                <td data-label="Date">{{ s.date.strftime('%-d %b %Y') }}{% if s.session_start %} · {{ s.session_start }}{% endif %}{% if s.needs_reingest %} <i class="bi bi-arrow-repeat" title="Needs reingestion — track corners were updated" style="color:var(--bb-amber)"></i>{% endif %}</td>
+                <td data-label="Best Lap">{{ fmt_lap(s.best_lap_time) }}</td>
+                <td data-label="Clean Laps">{{ s.clean_laps if s.clean_laps is not none else '—' }} / {{ s.total_laps if s.total_laps is not none else '—' }}</td>
+                <td data-label="Top Speed">{% if s.top_speed_kmh %}{{ '%.0f'|format(s.top_speed_kmh) }} km/h{% else %}—{% endif %}</td>
+                <td data-label="Source">
                     {% if s.data_source == 'gopro' %}<i class="bi bi-camera-video" title="GoPro"></i> GoPro
                     {% elif s.data_source %}<i class="bi bi-stopwatch" title="RaceChrono"></i> RaceChrono
                     {% else %}—{% endif %}
                 </td>
-                <td class="text-nowrap">
+                <td class="cell-action">
                     <a href="{{ url_for('dashboard.view', session_id=s.id) }}" class="btn btn-sm btn-outline-primary" title="Dashboard"><i class="bi bi-speedometer2"></i></a>
                 </td>
             </tr>
@@ -222,7 +178,8 @@
 {% else %}
 <div class="bb-empty">
     <i class="bi bi-speedometer2"></i>
-    <p>No sessions at this track yet. Upload one to see your data here.</p>
+    <p>No sessions at this track yet.</p>
+    <a href="{{ url_for('sessions.create') }}" class="btn btn-sm btn-primary mt-2"><i class="bi bi-upload"></i> Upload a session</a>
 </div>
 {% endif %}
 {% endblock %}
@@ -247,6 +204,19 @@
         resolveTrackMap = resolve;
     });
 
+    function mapFailed() {
+        var loading = document.getElementById('map-loading');
+        if (loading) loading.remove();
+        var box = document.getElementById('map-container');
+        if (box && !box.querySelector('.mk-map')) {
+            var fb = document.createElement('div');
+            fb.className = 'map-fallback';
+            fb.innerHTML = '<i class="bi bi-map"></i>'
+                + '<p>Map failed to load.</p>';
+            box.appendChild(fb);
+        }
+    }
+
     function initMap() {
         var container = document.getElementById('map-container');
         var mapDiv = document.createElement('div');
@@ -259,8 +229,12 @@
             showsCompass: mapkit.FeatureVisibility.Hidden,
             showsMapTypeControl: false,
             showsZoomControl: true,
+            isScrollEnabled: false,
             isRotationEnabled: false,
         });
+
+        var loading = document.getElementById('map-loading');
+        if (loading) loading.remove();
 
         // Fit region to all corner/gate points
         var lats = [], lons = [];
@@ -348,7 +322,7 @@
     MapHelpers.waitForMapKit(function() {
         mapkit.init({ authorizationCallback: function(done) { done("{{ mapkit_token }}"); } });
         initMap();
-    });
+    }, mapFailed);
 })();
 
 </script>
@@ -395,5 +369,7 @@
     boxes.forEach(function(b) { io.observe(b); });
 })();
 </script>
+<script src="{{ url_for('static', filename='js/plotly-loader.js') }}"></script>
+<script src="{{ url_for('static', filename='js/lap-progression.js') }}"></script>
 <script src="{{ url_for('static', filename='js/track-dna.js') }}"></script>
 {% endblock %}

@@ -113,6 +113,12 @@ def detail(track_id):
     total_laps = sum(s.total_laps or 0 for s in sessions)
     last_driven = sessions[0].date if sessions else None
 
+    # best lap per session, oldest first — drives the progression chart
+    lap_history = [
+        {'date': s.date.strftime('%-d %b %Y'), 'lap': round(s.best_lap_time, 3), 'id': s.id}
+        for s in reversed(sessions) if s.best_lap_time
+    ]
+
     sf_gate = None
     if track.sf_lat1 is not None:
         sf_gate = {
@@ -147,6 +153,8 @@ def detail(track_id):
                            total_laps=total_laps,
                            last_driven=last_driven,
                            session_count=len(sessions),
+                           lap_history=lap_history,
+                           lap_history_json=json.dumps(lap_history),
                            mapkit_token=mapkit_token,
                            can_edit=can_edit,
                            is_official=is_official)

@@ -17,11 +17,17 @@
  * corner-table row pulses the matching point on the map and
  * highlights the same turn everywhere it appears.
  *
- * Tracks without a card show nothing — the section reveals a loading
- * skeleton after 200ms and is removed again if no card exists.
+ * The template provides the slots this renders into: #dna-main
+ * (score, replay controls, summary, driving notes, lap strip)
+ * beside the sticky map, and #dna-lower (corner table, elevation,
+ * collapsed details) below. A loading skeleton shows after 200ms;
+ * a track without a card gets a quiet notice and a failed fetch
+ * an inline warning.
  */
 window.TrackDNA = (function() {
     var container = null;
+    var mainSlot = null;         // #dna-main (or the container itself)
+    var lowerSlot = null;        // #dna-lower, when the template has one
     var trackId = null;
     var card = null;
     var userBestLap = null;
@@ -31,9 +37,6 @@ window.TrackDNA = (function() {
     var replay = { raf: null, playing: false, speed: 1, marker: null,
                    played: 0, t0: 0, btn: null, map: null };
 
-    var PLOTLY_SRC = "https://cdn.plot.ly/plotly-3.4.0.min.js";
-    var PLOTLY_INTEGRITY = "sha384-pFOQ7loGBChmUyS4Tszy+he8OWeYkwTFjc2xii4aJUWWiGwf2u2OEc04T5iDRpMp";
-
     var STRIP_W = 1000;          // strip viewBox width
     var CORNER_COLORS = { slow: "#e74c3c", medium: "#f39c12",
                           fast: "#2ecc71" };
@@ -41,7 +44,10 @@ window.TrackDNA = (function() {
     function api(path) {
         return fetch("/api/tracks/" + trackId + path,
                      { credentials: "same-origin" })
-            .then(function(r) { return r.ok ? r.json() : null; });
+            .then(function(r) {
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                return r.json();
+            });
     }
 
     function el(tag, className, text) {
@@ -522,7 +528,8 @@ window.TrackDNA = (function() {
 
     function setMapInteraction(map, enabled) {
         if (!map) return;
-        map.isScrollEnabled = enabled;
+        // page-scroll stays disabled either way, matching the
+        // dashboard maps (no scroll hijacking)
         map.isZoomEnabled = enabled;
         map.isRotationEnabled = enabled;
     }
@@ -709,17 +716,9 @@ window.TrackDNA = (function() {
     // ---- elevation profile --------------------------------------------------------
 
     function loadPlotly(cb, holder) {
-        if (window.Plotly) return cb();
-        var script = document.createElement("script");
-        script.src = PLOTLY_SRC;
-        script.integrity = PLOTLY_INTEGRITY;
-        script.crossOrigin = "anonymous";
-        script.onload = cb;
-        script.onerror = function() {
-            if (holder) hint(holder, "Charts unavailable "
-                + "(Plotly failed to load).");
-        };
-        document.head.appendChild(script);
+        window.BBPlotly.load(cb, holder ? function() {
+            hint(holder, "Charts unavailable (Plotly failed to load).");
+        } : null);
     }
 
     function renderElevation(holder, card) {
@@ -761,18 +760,20 @@ window.TrackDNA = (function() {
         return parts.join(" · ");
     }
 
-    function renderCard(body, card) {
-        body.innerHTML = "";
+    function renderHeader(body, card) {
         var header = el("div",
             "d-flex flex-wrap justify-content-between align-items-baseline "
             + "gap-2 mb-2");
-        var scoreEl = el("div");
+        var scoreEl = el("div", "d-flex align-items-baseline gap-2");
         var strong = el("strong", null,
             card.overall_score === null || card.overall_score === undefined
                 ? "—" : card.overall_score.toFixed(2));
         strong.style.fontSize = "1.4rem";
         scoreEl.appendChild(strong);
         scoreEl.appendChild(el("span", "text-muted", "/10"));
+        if (card.dataset && card.dataset.direction)
+            scoreEl.appendChild(el("span", "badge bg-secondary",
+                card.dataset.direction));
         header.appendChild(scoreEl);
         var meta = el("div", "text-muted");
         meta.style.fontSize = "0.8rem";
@@ -790,81 +791,87 @@ window.TrackDNA = (function() {
                 + " · methodology v" + card.methodology_version));
         header.appendChild(meta);
         body.appendChild(header);
-
-        renderReplayControls(body, card);
-        renderSummary(body, card);
-        renderDrivingNotes(body, card);
-        renderLapStrip(body, card);
-        renderCorners(body, card);
-        renderDetails(body, card);
-
-        loadPlotly(function() {
-            renderElevation(body, card);
-        }, body);
-
-        addDnaOverlays(card);
     }
 
     function render() {
-        var block = el("div", "card mb-3");
-        var blockBody = el("div", "card-body");
-        block.appendChild(blockBody);
+        mainSlot.innerHTML = "";
+        var mainCard = document.getElementById("dna-main-card");
+        if (mainCard) mainCard.hidden = false;
 
-        var head = el("div",
-            "d-flex flex-wrap justify-content-between "
-            + "align-items-center gap-2 mb-3");
-        var nameEl = el("h6", "mb-0 d-flex align-items-center gap-2");
-        nameEl.appendChild(el("span", null, "Track DNA"));
-        if (card.dataset && card.dataset.direction)
-            nameEl.appendChild(el("span", "badge bg-secondary",
-                card.dataset.direction));
-        head.appendChild(nameEl);
-        blockBody.appendChild(head);
+        renderHeader(mainSlot, card);
+        renderReplayControls(mainSlot, card);
+        renderSummary(mainSlot, card);
+        renderDrivingNotes(mainSlot, card);
+        renderLapStrip(mainSlot, card);
 
-        var cardBody = el("div");
-        blockBody.appendChild(cardBody);
-        renderCard(cardBody, card);
-        container.appendChild(block);
+        if (lowerSlot) {
+            lowerSlot.innerHTML = "";
+            renderCorners(lowerSlot, card);
+            renderDetails(lowerSlot, card);
+            loadPlotly(function() {
+                renderElevation(lowerSlot, card);
+            }, lowerSlot);
+            var lowerCard = document.getElementById("dna-lower-card");
+            if (lowerCard) lowerCard.hidden = false;
+        }
+
+        addDnaOverlays(card);
     }
 
     // ---- skeleton while loading ----------------------------------------------------
 
     function showSkeleton() {
-        var block = el("div", "card mb-3 dna-skel");
-        var body = el("div", "card-body");
+        mainSlot.innerHTML = "";
+        var block = el("div", "dna-skel");
         for (var i = 0; i < 3; i++) {
-            body.appendChild(el("div", "dna-skel-bar"));
+            block.appendChild(el("div", "dna-skel-bar"));
         }
-        block.appendChild(body);
-        container.appendChild(block);
-        return block;
+        mainSlot.appendChild(block);
+        var mainCard = document.getElementById("dna-main-card");
+        if (mainCard) mainCard.hidden = false;
+    }
+
+    // ---- quiet states ---------------------------------------------------------------
+
+    function showUnavailable() {
+        mainSlot.innerHTML = "";
+        mainSlot.appendChild(el("div", "text-muted",
+            "Track DNA isn't available for this circuit yet — it needs an "
+            + "admin-selected reference lap."));
+    }
+
+    function showError() {
+        mainSlot.innerHTML = "";
+        var alert = el("div", "alert alert-warning mb-0");
+        alert.textContent = "Couldn't load Track DNA — try refreshing "
+            + "the page.";
+        mainSlot.appendChild(alert);
     }
 
     function init() {
         container = document.getElementById("track-dna");
         if (!container) return;
+        mainSlot = container.querySelector("#dna-main") || container;
+        lowerSlot = container.querySelector("#dna-lower");
         trackId = parseInt(container.dataset.trackId, 10);
         var best = parseFloat(container.dataset.userBestLap);
         userBestLap = isFinite(best) ? best : null;
         var cs = parseInt(container.dataset.compareSession, 10);
         compareSessionId = isFinite(cs) ? cs : null;
 
-        var skel = null;
-        var timer = setTimeout(function() {
-            container.hidden = false;
-            skel = showSkeleton();
-        }, 200);
+        var timer = setTimeout(function() { showSkeleton(); }, 200);
 
         api("/dna").then(function(payload) {
             clearTimeout(timer);
-            if (skel) skel.remove();
             if (!payload || !payload.card) {
-                container.hidden = true;      // no card: back to hidden
+                showUnavailable();
                 return;
             }
             card = payload.card;
-            container.hidden = false;
             render();
+        }).catch(function() {
+            clearTimeout(timer);
+            showError();
         });
     }
 
