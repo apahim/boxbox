@@ -14,8 +14,9 @@
  * or next turn with BRAKE flashes before braking zones.
  *
  * Cross-linking: hovering a driving note, lap-strip segment or
- * corner-table row pulses the matching point on the map and
- * highlights the same turn everywhere it appears.
+ * corner-table row highlights the matching arc on the map — for
+ * as long as the hover lasts — and lights the same turn
+ * everywhere it appears.
  *
  * The template provides the slots this renders into: #dna-main
  * (score, replay controls, summary, driving notes, lap strip)
@@ -36,6 +37,8 @@ window.TrackDNA = (function() {
     var stripCursor = null;      // lap-strip replay cursor element
     var replay = { raf: null, playing: false, speed: 1, marker: null,
                    played: 0, t0: 0, btn: null, map: null };
+    var hoverOverlay = null;     // persistent hover arc on the map
+    var hoverGen = 0;            // guards async races on hover changes
 
     var STRIP_W = 1000;          // strip viewBox width
     var CORNER_COLORS = { slow: "#e74c3c", medium: "#f39c12",
@@ -112,6 +115,50 @@ window.TrackDNA = (function() {
         });
     }
 
+    /* Persistent hover highlight: draw an arc of the reference
+     * trajectory between two lap-frame s positions (metres). Stays
+     * on until the next highlight or clearHoverHighlight(). */
+    function highlightArc(sFrom, sTo) {
+        clearHoverHighlight();
+        var traj = card && card.support && card.support.trajectory;
+        if (!traj || !traj.points || !(traj.length_m > 0)) return;
+        if (!isFinite(sFrom) || !isFinite(sTo)) return;
+        var gen = hoverGen;      // current value, set by the clear above
+        withTrackMap(function(tm) {
+            if (gen !== hoverGen || !tm.addPolyline || !tm.remove) return;
+            var L = traj.length_m;
+            var a = ((sFrom % L) + L) % L, b = ((sTo % L) + L) % L;
+            var pts = traj.points.filter(function(p) {
+                var s = ((p[0] % L) + L) % L;
+                return a <= b ? (s >= a && s <= b) : (s >= a || s <= b);
+            });
+            if (pts.length < 2) return;
+            var coords = pts.map(function(p) {
+                return new mapkit.Coordinate(p[1], p[2]);
+            });
+            var ov = tm.addPolyline(coords, { lineWidth: 6,
+                strokeColor: "#f59e0b", strokeOpacity: 0.95 });
+            if (gen !== hoverGen) { tm.remove(ov); return; }
+            hoverOverlay = ov;
+        });
+    }
+
+    function clearHoverHighlight() {
+        hoverGen++;
+        var ov = hoverOverlay;
+        hoverOverlay = null;
+        if (ov) withTrackMap(function(tm) {
+            if (tm.remove) tm.remove(ov);
+        });
+    }
+
+    // the arc of a consensus corner, by its 1-based turn number
+    function highlightTurnArc(turn) {
+        var corners = ((card.support || {}).consensus || {}).corners || [];
+        var c = corners[turn - 1];
+        if (c) highlightArc(c.s_start, c.s_end);
+    }
+
     // highlight one turn everywhere it appears: corner-table row,
     // lap-strip segment, driving note
     function highlightTurn(turn, on) {
@@ -168,8 +215,7 @@ window.TrackDNA = (function() {
 
     function renderDrivingNotes(body, card) {
         var notes = card.driving_notes || [];
-        var traj = card.support && card.support.trajectory;
-        if (!notes.length || !traj || !traj.points) return;
+        if (!notes.length) return;
 
         var holder = el("div");
         body.appendChild(holder);
@@ -185,10 +231,11 @@ window.TrackDNA = (function() {
                 item.appendChild(el("div", "dna-note-text", n.note));
             }
             item.addEventListener("mouseenter", function() {
-                pulseAt(trajAt(traj.points, n.s_apex));
+                highlightTurnArc(n.turn);
                 highlightTurn(n.turn, true);
             });
             item.addEventListener("mouseleave", function() {
+                clearHoverHighlight();
                 highlightTurn(n.turn, false);
             });
             list.appendChild(item);
@@ -264,25 +311,36 @@ window.TrackDNA = (function() {
             labels.appendChild(node);
         }
 
-        function wireHover(node, type, idx, pos) {
+        function wireCornerHover(node, turn) {
             node.addEventListener("mouseenter", function() {
-                pulseAt(pos);
-                if (type === "corner") highlightTurn(idx, true);
+                highlightTurnArc(turn);
+                highlightTurn(turn, true);
             });
             node.addEventListener("mouseleave", function() {
-                if (type === "corner") highlightTurn(idx, false);
+                clearHoverHighlight();
+                highlightTurn(turn, false);
             });
+        }
+
+        function wireZoneHover(node, zone) {
+            node.addEventListener("mouseenter", function() {
+                // peak speed -> slowest point: the braking portion
+                highlightArc(
+                    isFinite(zone.s_peak) ? zone.s_peak
+                        : zone.s_trough - 30,
+                    zone.s_trough);
+            });
+            node.addEventListener("mouseleave", clearHoverHighlight);
         }
 
         // corner blocks, colored by class
         corners.forEach(function(c, i) {
             var color = CORNER_COLORS[c.class] || "#f39c12";
             var x1 = stripX(c.s_start, L), x2 = stripX(c.s_end, L);
-            var apex = trajAt(traj.points, c.s_apex);
             var blocks = stripRect(svg, x1, x2, 20, 20, color, 0.8,
                 { type: "corner", index: i + 1 });
             blocks.forEach(function(node) {
-                wireHover(node, "corner", i + 1, apex);
+                wireCornerHover(node, i + 1);
             });
             label("T" + (i + 1), c.s_apex, "corner d-none d-sm-block");
         });
@@ -291,7 +349,6 @@ window.TrackDNA = (function() {
         function zoneMarker(z, i, minor) {
             var x = stripX(z.s_trough, L);
             var w = Math.max(5, (z.reduction_pct || 30) / 100 * 22);
-            var pos = trajAt(traj.points, z.s_trough);
             var rect = svgEl("rect", {
                 x: (x - w / 2).toFixed(1), y: 8, width: w.toFixed(1),
                 height: 44, rx: 3,
@@ -300,7 +357,7 @@ window.TrackDNA = (function() {
                 "class": "strip-seg" });
             rect.dataset.type = "zone";
             svg.appendChild(rect);
-            wireHover(rect, "zone", 0, pos);
+            wireZoneHover(rect, z);
             if (!minor) label("B" + (i + 1), z.s_trough, "zone");
         }
         zones.forEach(function(z, i) { zoneMarker(z, i, false); });
@@ -395,7 +452,6 @@ window.TrackDNA = (function() {
     // ---- corner table -----------------------------------------------------------------
 
     function renderCorners(body, card) {
-        var traj = card.support && card.support.trajectory;
         var corners = card.support && card.support.consensus
             && card.support.consensus.corners;
         if (!corners || !corners.length) return;
@@ -419,13 +475,14 @@ window.TrackDNA = (function() {
                     ? "~" + Math.round(c.apex_speed_kmh) + " km/h"
                     : "—"));
             tr.appendChild(el("td", null, c.sign < 0 ? "Right" : "Left"));
-            // hovering the row pulses the apex on the map and lights
-            // the same turn in the notes and the strip
+            // hovering the row highlights the corner's arc on the map
+            // and lights the same turn in the notes and the strip
             tr.addEventListener("mouseenter", function() {
-                pulseAt(trajAt(traj && traj.points, c.s_apex));
+                highlightTurnArc(i + 1);
                 highlightTurn(i + 1, true);
             });
             tr.addEventListener("mouseleave", function() {
+                clearHoverHighlight();
                 highlightTurn(i + 1, false);
             });
             tbody.appendChild(tr);

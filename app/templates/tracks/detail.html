@@ -306,9 +306,12 @@
             map: map,
             addLabel: addLabel,
             addPolyline: function(coords, style) {
-                map.addOverlay(new mapkit.PolylineOverlay(coords,
-                    { style: new mapkit.Style(style) }));
+                var ov = new mapkit.PolylineOverlay(coords,
+                    { style: new mapkit.Style(style) });
+                map.addOverlay(ov);
+                return ov;   // callers may remove it later (hover arcs)
             },
+            remove: function(ov) { map.removeOverlay(ov); },
             pulse: function(lat, lon) {
                 var ring = new mapkit.CircleOverlay(
                     new mapkit.Coordinate(lat, lon), 18);
