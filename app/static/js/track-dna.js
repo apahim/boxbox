@@ -838,8 +838,7 @@ window.TrackDNA = (function() {
             meta.appendChild(el("div", null,
                 "computed " + card.computed_at.slice(0, 10)
                 + " · methodology v" + card.methodology_version));
-        header.appendChild(meta);
-        body.appendChild(header);
+        body.appendChild(meta);
     }
 
     function render() {
@@ -918,8 +917,11 @@ window.TrackDNA = (function() {
             }
             card = payload.card;
             render();
-        }).catch(function() {
+        }).catch(function(err) {
             clearTimeout(timer);
+            // surface the real cause (HTTP failure or a render bug)
+            // in the console — the alert alone hides too much
+            if (window.console && console.error) console.error(err);
             showError();
         });
     }
