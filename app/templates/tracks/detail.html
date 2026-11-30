@@ -9,6 +9,15 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/tracks.css') }}">
 {% endblock %}
 
+{# One corner truth: on official tracks with a DNA card, the map and
+   the Track Info count show the card's detected consensus corners
+   (T1..Tn in apex order — the same numbering the driving notes use).
+   The manually drawn gates stay off the map; they remain the input
+   for session analysis until Phase 2 derives them from the card.
+   Top-level so every block (content + extra_scripts) can see it. #}
+{% set dna_corners = is_official and has_dna_card %}
+{% set corner_count = dna_corner_count if dna_corners else corners|length %}
+
 {% block content %}
 {% macro fmt_lap(t) %}{% if t %}{{ '%d:%06.3f'|format(t // 60, t % 60) }}{% else %}—{% endif %}{% endmacro %}
 {% macro info_rows() %}
@@ -27,7 +36,7 @@
 </div>
 <div class="info-row">
     <span class="info-label">Corners</span>
-    <span class="info-value">{{ corners|length }}</span>
+    <span class="info-value">{{ corner_count }}</span>
 </div>
 <div class="info-row">
     <span class="info-label">Start/Finish Line</span>
@@ -40,10 +49,12 @@
     </span>
 </div>
 {% endmacro %}
-{% macro map_legend(dna=False) %}
+{% macro map_legend(dna=False, traps=True) %}
 <div class="map-legend">
     <span><span class="swatch swatch-sf"></span> Start/finish</span>
+    {% if traps %}
     <span><span class="swatch swatch-corner"></span> Corner trap</span>
+    {% endif %}
     <span><span class="chip chip-corner">T#</span> Corner</span>
     {% if dna %}
     <span><span class="chip chip-brake">B#</span> Braking zone</span>
@@ -121,7 +132,7 @@
         <div class="col-lg-5">
             <div class="dna-map-sticky">
                 {{ map_block() }}
-                {{ map_legend(dna=True) }}
+                {{ map_legend(dna=True, traps=not dna_corners) }}
                 <div class="card mt-2"><div class="card-body py-2">
                     <h6 class="card-title mb-2"><i class="bi bi-info-circle" style="color:var(--bb-blue)"></i> Track Info</h6>
                     {{ info_rows() }}
@@ -205,6 +216,9 @@
 <script>
 (function() {
     var corners = {{ corners_json | safe }};
+    // with a DNA card, track-dna.js adds the card's detected corners
+    // (matching the driving-notes numbering) instead of these gates
+    var drawManualCorners = {{ 'true' if not dna_corners else 'false' }};
     var sfGate = {{ sf_gate_json | safe }};
     var trackLat = {{ track.lat }};
     var trackLon = {{ track.lon }};
@@ -245,6 +259,18 @@
             showsZoomControl: true,
             isScrollEnabled: false,
             isRotationEnabled: false,
+        });
+
+        /* Press-to-pan: the map is large and sticky, so trackpad
+         * scroll over it must keep scrolling the page (pan locked
+         * while the cursor just passes over). Pressing on the map
+         * unlocks panning — drag to explore after zooming in — and
+         * leaving the map locks it again. */
+        mapDiv.addEventListener("pointerdown", function() {
+            map.isScrollEnabled = true;
+        });
+        mapDiv.addEventListener("pointerleave", function() {
+            map.isScrollEnabled = false;
         });
 
         var loading = document.getElementById('map-loading');
@@ -290,8 +316,9 @@
                 (sfGate.lat1 + sfGate.lat2) / 2, (sfGate.lon1 + sfGate.lon2) / 2), 'S/F', '#2ecc71');
         }
 
-        // Corner trap lines
-        corners.forEach(function(c, i) {
+        // Corner trap lines (manual gates — hidden when the DNA
+        // card's detected corners take over the map)
+        if (drawManualCorners) corners.forEach(function(c, i) {
             var line = new mapkit.PolylineOverlay(
                 [new mapkit.Coordinate(c.trap_lat1, c.trap_lon1),
                  new mapkit.Coordinate(c.trap_lat2, c.trap_lon2)],

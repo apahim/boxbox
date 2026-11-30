@@ -460,6 +460,53 @@ def test_detail_page_badge_with_card(app, client):
     assert '<path d="M ' in body
 
 
+def test_detail_page_map_prefers_dna_corners(app, client):
+    """With a computed card the map drops the manual gates — the
+    card's detected corners take over (same T-numbers as the driving
+    notes) and the Track Info count comes from the card."""
+    with app.app_context():
+        admin, track, session = _seed_official()
+        _set_reference(track, session)
+        from app.track_dna.cards import build_card
+
+        card, result = build_card(track.id)
+        assert card is not None
+        n_consensus = len(result['consensus']['corners'])
+        assert n_consensus > 0
+        db.session.commit()
+        track_id, admin_id = track.id, admin.id
+
+    _login(client, admin_id)
+    # the map script (and drawManualCorners) only renders with a
+    # MapKit token configured
+    app.config['MAPKIT_TOKEN'] = 'test-token'
+    resp = client.get(f'/tracks/{track_id}')
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert 'var drawManualCorners = false;' in body
+    # legend: the manual trap swatch is gone, the T# chip remains
+    assert 'swatch-corner' not in body
+    assert 'chip chip-corner' in body
+    # Track Info corner count = consensus corners, not manual gates
+    assert f'<span class="info-value">{n_consensus}</span>' in body
+
+
+def test_detail_page_map_keeps_manual_corners_without_card(app, client):
+    """No card yet -> the map still shows the manually drawn gates."""
+    with app.app_context():
+        admin, track, _session = _seed_official()
+        db.session.commit()
+        track_id, admin_id = track.id, admin.id
+
+    _login(client, admin_id)
+    app.config['MAPKIT_TOKEN'] = 'test-token'
+    resp = client.get(f'/tracks/{track_id}')
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert 'var drawManualCorners = true;' in body
+    assert 'swatch-corner' in body
+
+
 def test_edit_page_shows_picker_for_admin(app, client):
     with app.app_context():
         admin, track, session = _seed_official()

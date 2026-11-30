@@ -507,6 +507,24 @@ window.TrackDNA = (function() {
             tm.addPolyline(coords, { lineWidth: 3,
                 strokeColor: "#3b82f6", strokeOpacity: 0.95 });
 
+            // corner markers at the apexes: the same T1..Tn the
+            // driving notes, lap strip and corner table use, colored
+            // by speed class (the manual gates stay off this map)
+            var corners = (card.support.consensus || {}).corners || [];
+            corners.forEach(function(c, i) {
+                var pos = trajAt(traj.points, c.s_apex);
+                if (!pos) return;
+                var side = c.sign < 0 ? "right" : "left";
+                var title = "Turn " + (i + 1) + " — "
+                    + (c.class || "corner") + " " + side;
+                if (c.apex_speed_kmh)
+                    title += " · ~" + Math.round(c.apex_speed_kmh)
+                        + " km/h";
+                tm.addLabel(new mapkit.Coordinate(pos.lat, pos.lon),
+                    "T" + (i + 1),
+                    CORNER_COLORS[c.class] || "#3498db", title);
+            });
+
             // braking zones + minor zones at s_trough
             var braking = card.support.braking || {};
             (braking.zones || []).forEach(function(z, i) {
@@ -590,10 +608,13 @@ window.TrackDNA = (function() {
 
     function setMapInteraction(map, enabled) {
         if (!map) return;
-        // page-scroll stays disabled either way, matching the
-        // dashboard maps (no scroll hijacking)
+        // page-scroll stays clean either way: pan is press-to-unlock
+        // (see the track-detail template). The replay locks it
+        // outright so the follow-cam is not fought; it re-locks
+        // until the next press on the map.
         map.isZoomEnabled = enabled;
         map.isRotationEnabled = enabled;
+        if (!enabled) map.isScrollEnabled = false;
     }
 
     function currentReplayElapsed() {
@@ -916,6 +937,15 @@ window.TrackDNA = (function() {
                 return;
             }
             card = payload.card;
+            // one numbering everywhere (driving notes, lap strip,
+            // corner table, map labels): corners in apex order
+            // along the lap from s=0
+            var cons = card.support && card.support.consensus;
+            if (cons && cons.corners) {
+                cons.corners.sort(function(a, b) {
+                    return a.s_apex - b.s_apex;
+                });
+            }
             render();
         }).catch(function(err) {
             clearTimeout(timer);

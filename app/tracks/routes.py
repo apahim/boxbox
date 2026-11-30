@@ -131,17 +131,25 @@ def detail(track_id):
     # circuit badge (official tracks with a DNA card): a stylised
     # outline generated server-side from the stored trajectory
     dna_badge = None
+    has_dna_card = False
+    dna_corner_count = None
     if is_official:
         from app.track_dna.badges import badge_svg
         card = (TrackDnaCard.query.filter_by(track_id=track.id)
                 .order_by(TrackDnaCard.methodology_version.desc()).first())
         if card is not None:
+            has_dna_card = True
             dna_badge = badge_svg(
                 (card.support_json or {}).get('trajectory'))
+            dna_corner_count = len(
+                ((card.support_json or {}).get('consensus') or {})
+                .get('corners') or [])
 
     return render_template('tracks/detail.html',
                            track=track,
                            dna_badge=dna_badge,
+                           has_dna_card=has_dna_card,
+                           dna_corner_count=dna_corner_count,
                            corners=corners_list,
                            corners_json=json.dumps(corners_list),
                            sf_gate_json=json.dumps(sf_gate),
