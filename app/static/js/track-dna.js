@@ -361,21 +361,13 @@ window.TrackDNA = (function() {
         col.id = "dna-details";
         body.appendChild(col);
 
-        // the aggregate score lives here for the analysts — a weighted
-        // mean of the dimension scores below, where low = tight/twisty
-        // and high = long/fast/busy
-        if (card.overall_score !== null
-                && card.overall_score !== undefined) {
-            var overall = el("div", "text-muted mb-2");
-            overall.style.fontSize = "0.85rem";
-            overall.textContent = "Overall " + card.overall_score.toFixed(1)
-                + "/10 — weighted across the dimensions below "
-                + "(geometry 75 / braking 15 / elevation 10).";
-            col.appendChild(overall);
-        }
-
         // the fingerprint radar lives in here — analyst material,
-        // out of the learner's way
+        // out of the learner's way. There is deliberately no
+        // "overall score" anywhere in the UI: the dimensions pull
+        // in different interpretive directions (longer AND more
+        // corners both score up), so their weighted mean answers
+        // no user question. The per-dimension labels below carry
+        // the character; overall_score stays in the API payload.
         loadPlotly(function() { renderRadar(col, card); }, col);
 
         var wrap = el("div", "table-responsive");
