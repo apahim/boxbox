@@ -40,6 +40,18 @@
     </span>
 </div>
 {% endmacro %}
+{% macro map_legend(dna=False) %}
+<div class="map-legend">
+    <span><span class="swatch swatch-sf"></span> Start/finish</span>
+    <span><span class="swatch swatch-corner"></span> Corner trap</span>
+    <span><span class="chip chip-corner">T#</span> Corner</span>
+    {% if dna %}
+    <span><span class="chip chip-brake">B#</span> Braking zone</span>
+    <span><span class="chip chip-minor">b#</span> Light braking</span>
+    <span><span class="swatch swatch-lap"></span> Reference lap</span>
+    {% endif %}
+</div>
+{% endmacro %}
 {% macro map_block() %}
 <div id="map-container">
     {% if mapkit_token %}
@@ -109,7 +121,8 @@
         <div class="col-lg-5">
             <div class="dna-map-sticky">
                 {{ map_block() }}
-                <div class="card mt-3"><div class="card-body py-2">
+                {{ map_legend(dna=True) }}
+                <div class="card mt-2"><div class="card-body py-2">
                     <h6 class="card-title mb-2"><i class="bi bi-info-circle" style="color:var(--bb-blue)"></i> Track Info</h6>
                     {{ info_rows() }}
                 </div></div>
@@ -125,6 +138,7 @@
 <div class="row g-3 mb-2">
     <div class="col-lg-8">
         {{ map_block() }}
+        {{ map_legend(dna=False) }}
     </div>
     <div class="col-lg-4">
         <div class="card h-100"><div class="card-body">
@@ -252,12 +266,13 @@
                 new mapkit.CoordinateSpan(0.005, 0.005));
         }
 
-        function addLabel(coord, text, bg) {
+        function addLabel(coord, text, bg, title) {
             var ann = new mapkit.Annotation(coord, function() {
                 var el = document.createElement('div');
                 el.textContent = text;
                 el.style.cssText = 'font-size:11px;font-weight:bold;color:#fff;background:' + bg +
-                    ';padding:1px 5px;border-radius:3px;white-space:nowrap;pointer-events:none;';
+                    ';padding:1px 5px;border-radius:3px;white-space:nowrap;';
+                if (title) el.title = title;
                 return el;
             }, { draggable: false, enabled: false,
                  displayPriority: mapkit.Annotation.DisplayPriority.Required });

@@ -361,6 +361,19 @@ window.TrackDNA = (function() {
         col.id = "dna-details";
         body.appendChild(col);
 
+        // the aggregate score lives here for the analysts — a weighted
+        // mean of the dimension scores below, where low = tight/twisty
+        // and high = long/fast/busy
+        if (card.overall_score !== null
+                && card.overall_score !== undefined) {
+            var overall = el("div", "text-muted mb-2");
+            overall.style.fontSize = "0.85rem";
+            overall.textContent = "Overall " + card.overall_score.toFixed(1)
+                + "/10 — weighted across the dimensions below "
+                + "(geometry 75 / braking 15 / elevation 10).";
+            col.appendChild(overall);
+        }
+
         // the fingerprint radar lives in here — analyst material,
         // out of the learner's way
         loadPlotly(function() { renderRadar(col, card); }, col);
@@ -761,23 +774,10 @@ window.TrackDNA = (function() {
     }
 
     function renderHeader(body, card) {
-        var header = el("div",
-            "d-flex flex-wrap justify-content-between align-items-baseline "
-            + "gap-2 mb-2");
-        var scoreEl = el("div", "d-flex align-items-baseline gap-2");
-        var strong = el("strong", null,
-            card.overall_score === null || card.overall_score === undefined
-                ? "—" : card.overall_score.toFixed(2));
-        strong.style.fontSize = "1.4rem";
-        scoreEl.appendChild(strong);
-        scoreEl.appendChild(el("span", "text-muted", "/10"));
-        if (card.dataset && card.dataset.direction)
-            scoreEl.appendChild(el("span", "badge bg-secondary",
-                card.dataset.direction));
-        header.appendChild(scoreEl);
-        var meta = el("div", "text-muted");
+        var meta = el("div",
+            "text-muted d-flex flex-wrap align-items-baseline gap-2 mb-2");
         meta.style.fontSize = "0.8rem";
-        meta.appendChild(el("div", null, datasetLine(card)));
+        meta.appendChild(el("span", null, datasetLine(card)));
         if (card.reference_ok === false) {
             var broken = el("div", "text-warning");
             broken.textContent = "⚠ reference lap is no longer usable — "

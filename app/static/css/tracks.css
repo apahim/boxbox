@@ -40,6 +40,21 @@
 .map-fallback p { margin: 0; font-size: 0.85rem; }
 @media (max-width: 576px) { #map-container { height: 280px; } }
 
+/* map symbol legend */
+.map-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px;
+    font-size: 0.72rem; color: var(--bb-text-muted); align-items: center; }
+.map-legend .swatch { display: inline-block; width: 14px; height: 3px;
+    border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.map-legend .swatch-sf { background: #2ecc71; }
+.map-legend .swatch-corner { background: #e74c3c; }
+.map-legend .swatch-lap { background: #3b82f6; }
+.map-legend .chip { display: inline-block; font-size: 0.62rem; font-weight: 700;
+    color: #fff; padding: 0 5px; border-radius: 3px; margin-right: 5px;
+    line-height: 1.4; }
+.map-legend .chip-corner { background: #3498db; }
+.map-legend .chip-brake { background: #e74c3c; }
+.map-legend .chip-minor { background: #e67e22; }
+
 /* ---- Track DNA hero: sticky map beside the content it drives ---- */
 @media (min-width: 992px) {
     .dna-map-sticky { position: sticky; top: 1rem; }
