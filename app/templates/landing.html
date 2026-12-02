@@ -474,7 +474,7 @@
     <div class="row g-3">
         {% for item in featured_tracks %}
         <div class="col-md-6 col-lg-4 reveal">
-            <a href="{{ url_for('tracks.detail', track_id=item.track.id) }}" class="card feature-card track-card">
+            <a href="{{ url_for('tracks.detail', slug=item.track.slug) }}" class="card feature-card track-card">
                 <div class="track-card-badge">
                     {% if item.badge %}{{ item.badge | safe }}{% else %}<i class="bi bi-geo-alt" style="font-size:2.5rem;"></i>{% endif %}
                 </div>

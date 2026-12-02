@@ -105,6 +105,18 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dna-callout.dna-callout-brake { color: #e74c3c; }
 
+/* the player under the map: play/pause + speed + callout, then the
+   lap strip as the scrubber. Wraps to full-width rows on narrow
+   screens and keeps touch-friendly control sizes. */
+.dna-controls { row-gap: .5rem; }
+.dna-controls .btn { padding: .3rem .7rem; }
+.dna-strip-hint { font-size: 0.68rem; color: var(--bb-text-muted);
+    margin-bottom: 2px; }
+@media (max-width: 575.98px) {
+    .dna-controls .dna-callout { flex-basis: 100%; }
+    .dna-controls .btn { padding: .4rem .85rem; }
+}
+
 /* DNA card loading skeleton */
 .dna-skel .dna-skel-bar { height: 12px; border-radius: 6px;
     background: var(--bb-surface-alt); margin-bottom: 10px;

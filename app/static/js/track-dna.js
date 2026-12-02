@@ -22,17 +22,21 @@
  * as long as the hover lasts — and lights the same turn
  * everywhere it appears.
  *
- * The template provides the slots this renders into: #dna-main
- * (score, replay controls, summary, driving notes, lap strip)
- * beside the sticky map, and #dna-lower (corner table, elevation,
- * collapsed details) below. A loading skeleton shows after 200ms;
- * a track without a card gets a quiet notice and a failed fetch
- * an inline warning.
+ * The template provides the slots this renders into: #dna-player
+ * (replay controls + the lap strip, under the sticky map so the
+ * controls sit next to the map they drive), #dna-main (score,
+ * summary, driving notes) beside the map, and #dna-lower (corner
+ * table, elevation, collapsed details) below. A loading skeleton
+ * shows after 200ms; a track without a card gets a quiet notice and
+ * a failed fetch an inline warning.
  */
 window.TrackDNA = (function() {
     var container = null;
     var mainSlot = null;         // #dna-main (or the container itself)
     var lowerSlot = null;        // #dna-lower, when the template has one
+    var playerSlot = null;       // #dna-player, under the map — the
+                                 // replay controls + scrubber live
+                                 // next to the map they drive
     var trackId = null;
     var card = null;
     var userBestLap = null;
@@ -293,7 +297,8 @@ window.TrackDNA = (function() {
 
         var holder = el("div");
         body.appendChild(holder);
-        holder.appendChild(el("h6", "mt-3 mb-2", "Lap"));
+        holder.appendChild(el("div", "dna-strip-hint",
+            "Lap timeline · click or drag to scrub"));
 
         var strip = el("div", "dna-strip");
         holder.appendChild(strip);
@@ -608,7 +613,8 @@ window.TrackDNA = (function() {
         var canReplay = !!(lap && traj && traj.points.length
             && window.BBTrackMapPromise);
 
-        var wrap = el("div", "d-flex align-items-center gap-2 mb-3");
+        var wrap = el("div",
+            "d-flex align-items-center gap-2 flex-wrap dna-controls");
         var btn = el("button", "btn btn-sm "
             + (canReplay ? "btn-outline-warning" : "btn-outline-secondary"));
         btn.type = "button";
@@ -1016,11 +1022,18 @@ window.TrackDNA = (function() {
         var mainCard = document.getElementById("dna-main-card");
         if (mainCard) mainCard.hidden = false;
 
+        // the player (play/pause, speed, callout + the lap strip as
+        // the scrubber) renders into #dna-player under the map when
+        // the template provides it — the controls belong next to the
+        // map they drive, especially on mobile where the content
+        // column is a long scroll away
+        var player = playerSlot || mainSlot;
+        renderReplayControls(player, card);
+        renderLapStrip(player, card);
+
         renderHeader(mainSlot, card);
-        renderReplayControls(mainSlot, card);
         renderSummary(mainSlot, card);
         renderDrivingNotes(mainSlot, card);
-        renderLapStrip(mainSlot, card);
 
         if (lowerSlot) {
             lowerSlot.innerHTML = "";
@@ -1071,6 +1084,7 @@ window.TrackDNA = (function() {
         if (!container) return;
         mainSlot = container.querySelector("#dna-main") || container;
         lowerSlot = container.querySelector("#dna-lower");
+        playerSlot = container.querySelector("#dna-player");
         trackId = parseInt(container.dataset.trackId, 10);
         var best = parseFloat(container.dataset.userBestLap);
         userBestLap = isFinite(best) ? best : null;

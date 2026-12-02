@@ -433,9 +433,10 @@ def test_detail_page_has_dna_shell_official_only(app, client):
         personal = make_track(name='Personal', created_by=owner.id)
         db.session.commit()
         track_id, personal_id, owner_id = track.id, personal.id, owner.id
+        track_slug, personal_slug = track.slug, personal.slug
 
     _login(client, owner_id)
-    resp = client.get(f'/tracks/{track_id}')
+    resp = client.get(f'/tracks/{track_slug}')
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert 'id="track-dna"' in body
@@ -448,7 +449,7 @@ def test_detail_page_has_dna_shell_official_only(app, client):
     assert 'data-compare-session' not in body
 
     # personal tracks carry no DNA section at all
-    resp = client.get(f'/tracks/{personal_id}')
+    resp = client.get(f'/tracks/{personal_slug}')
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert 'id="track-dna"' not in body
@@ -468,9 +469,10 @@ def test_detail_page_compare_session_hook(app, client):
         slow.best_lap_time = 58.0
         db.session.commit()
         track_id, viewer_id, fast_id = track.id, viewer.id, fast.id
+        track_slug = track.slug
 
     _login(client, viewer_id)
-    resp = client.get(f'/tracks/{track_id}')
+    resp = client.get(f'/tracks/{track_slug}')
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert f'data-compare-session="{fast_id}"' in body
@@ -487,9 +489,10 @@ def test_detail_page_badge_with_card(app, client):
         assert build_card(track.id)[0] is not None
         db.session.commit()
         track_id, admin_id = track.id, admin.id
+        track_slug = track.slug
 
     _login(client, admin_id)
-    resp = client.get(f'/tracks/{track_id}')
+    resp = client.get(f'/tracks/{track_slug}')
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert 'class="track-badge"' in body
@@ -512,12 +515,13 @@ def test_detail_page_map_prefers_dna_corners(app, client):
         assert n_consensus > 0
         db.session.commit()
         track_id, admin_id = track.id, admin.id
+        track_slug = track.slug
 
     _login(client, admin_id)
     # the map script (and drawManualCorners) only renders with a
     # MapKit token configured
     app.config['MAPKIT_TOKEN'] = 'test-token'
-    resp = client.get(f'/tracks/{track_id}')
+    resp = client.get(f'/tracks/{track_slug}')
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert 'var drawManualCorners = false;' in body
@@ -534,10 +538,11 @@ def test_detail_page_map_keeps_manual_corners_without_card(app, client):
         admin, track, _session = _seed_official()
         db.session.commit()
         track_id, admin_id = track.id, admin.id
+        track_slug = track.slug
 
     _login(client, admin_id)
     app.config['MAPKIT_TOKEN'] = 'test-token'
-    resp = client.get(f'/tracks/{track_id}')
+    resp = client.get(f'/tracks/{track_slug}')
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert 'var drawManualCorners = true;' in body

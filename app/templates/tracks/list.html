@@ -82,14 +82,14 @@
             {% for item in items %}
             <tr>
                 <td data-label="Track">
-                    <a href="{{ url_for('tracks.detail', track_id=item.track.id) }}" style="text-decoration:none; color:var(--bb-text);">{{ item.track.name }}</a>
+                    <a href="{{ url_for('tracks.detail', slug=item.track.slug) }}" style="text-decoration:none; color:var(--bb-text);">{{ item.track.name }}</a>
                     {% if section == 'official' %}
                     <span class="badge bg-success" style="font-size:0.65rem; font-weight:500; margin-left:4px;">Official</span>
                     {% endif %}
                 </td>
                 <td data-label="Corners" data-sort="{{ item.corner_count }}">{{ item.corner_count }}</td>
                 <td data-label="Sessions" data-sort="{{ item.session_count }}">
-                    <a href="{{ url_for('tracks.detail', track_id=item.track.id) }}{% if current_user.is_authenticated %}#sessions{% endif %}" style="text-decoration:none; color:var(--bb-text);">{{ item.session_count }}</a>
+                    <a href="{{ url_for('tracks.detail', slug=item.track.slug) }}{% if current_user.is_authenticated %}#sessions{% endif %}" style="text-decoration:none; color:var(--bb-text);">{{ item.session_count }}</a>
                 </td>
                 <td data-label="Timezone">{{ item.track.timezone }}</td>
                 <td data-label="Actions" class="text-nowrap">
@@ -117,7 +117,7 @@
                     </form>
                     {% endif %}
                     {% else %}
-                    <a href="{{ url_for('tracks.detail', track_id=item.track.id) }}" class="btn btn-sm btn-outline-secondary" title="View Track"><i class="bi bi-eye"></i></a>
+                    <a href="{{ url_for('tracks.detail', slug=item.track.slug) }}" class="btn btn-sm btn-outline-secondary" title="View Track"><i class="bi bi-eye"></i></a>
                     {% endif %}
                 </td>
             </tr>

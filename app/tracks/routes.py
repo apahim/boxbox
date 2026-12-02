@@ -81,12 +81,13 @@ def list_tracks():
                            user_tracks=user_tracks)
 
 
-@bp.route('/<int:track_id>')
-def detail(track_id):
-    """One track's page. Official tracks are public — anonymous
-    visitors get the catalog content (map, corners, Track DNA) but
-    none of the personal, session-derived sections."""
-    track = db.session.get(Track, track_id)
+@bp.route('/<slug>')
+def detail(slug):
+    """One track's page, at its pretty URL (/tracks/<slug>).
+    Official tracks are public — anonymous visitors get the catalog
+    content (map, corners, Track DNA) but none of the personal,
+    session-derived sections."""
+    track = Track.query.filter_by(slug=slug).first()
     if not track:
         abort(404)
 
@@ -187,6 +188,15 @@ def detail(track_id):
                            is_official=is_official)
 
 
+@bp.route('/<int:track_id>')
+def detail_by_id(track_id):
+    """Old numeric URLs: permanently redirect to the pretty URL."""
+    track = db.session.get(Track, track_id)
+    if not track:
+        abort(404)
+    return redirect(url_for('tracks.detail', slug=track.slug), code=308)
+
+
 @bp.route('/create', methods=['GET', 'POST'])
 @login_required
 def create():
@@ -202,10 +212,12 @@ def create():
             return render_template('tracks/create.html', form=form,
                                    mapkit_token=mapkit_token)
 
-        # Ensure unique slug across all users
+        # Ensure unique slug across all users, and keep it clear of
+        # the static /tracks/create route (a 'create' slug would be
+        # shadowed by it)
         base_slug = slug
         counter = 2
-        while Track.query.filter_by(slug=slug).first():
+        while slug == 'create' or Track.query.filter_by(slug=slug).first():
             slug = f'{base_slug}_{counter}'
             counter += 1
 

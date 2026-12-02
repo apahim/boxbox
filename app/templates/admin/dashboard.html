@@ -266,7 +266,7 @@
             {% for row in dna_health %}
             <tr>
                 <td>
-                    <a href="{{ url_for('tracks.detail', track_id=row.track.id) }}">{{ row.track.name }}</a>
+                    <a href="{{ url_for('tracks.detail', slug=row.track.slug) }}">{{ row.track.name }}</a>
                 </td>
                 <td class="align-top">
                     {% if row.reference %}

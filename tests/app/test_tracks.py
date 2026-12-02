@@ -250,7 +250,7 @@ class TestTrackDetail:
             db.session.commit()
 
             _login(client, user)
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
 
             assert rv.status_code == 200
             assert b'Test Track' in rv.data
@@ -265,7 +265,7 @@ class TestTrackDetail:
             db.session.commit()
 
             _login(client, other)
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
 
             assert rv.status_code == 200
             assert b'Edit Setup' not in rv.data
@@ -280,7 +280,7 @@ class TestTrackDetail:
             db.session.commit()
 
             _login(client, admin)
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
 
             assert rv.status_code == 200
             assert b'Edit Setup' in rv.data
@@ -295,7 +295,7 @@ class TestTrackDetail:
             db.session.commit()
 
             _login(client, other)
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
 
             assert rv.status_code == 404
 
@@ -310,6 +310,27 @@ class TestTrackDetail:
 
             assert rv.status_code == 404
 
+    def test_unknown_slug_404(self, app, client):
+        with app.app_context():
+            user = _make_user('user@test.com')
+            db.session.add(user)
+            db.session.commit()
+
+            _login(client, user)
+            rv = client.get('/tracks/no_such_track')
+
+            assert rv.status_code == 404
+
+    def test_numeric_url_redirects_to_slug(self, app, client):
+        with app.app_context():
+            track = self._make_track(owner_id=None)
+            db.session.commit()
+
+            rv = client.get(f'/tracks/{track.id}')
+
+            assert rv.status_code == 308
+            assert rv.headers['Location'].endswith(f'/tracks/{track.slug}')
+
     def test_anonymous_personal_track_404(self, app, client):
         with app.app_context():
             user = _make_user('user@test.com')
@@ -318,7 +339,7 @@ class TestTrackDetail:
             track = self._make_track(owner_id=user.id)
             db.session.commit()
 
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
 
             assert rv.status_code == 404
 
@@ -327,7 +348,7 @@ class TestTrackDetail:
             track = self._make_track(owner_id=None)
             db.session.commit()
 
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
             html = rv.data.decode()
 
             assert rv.status_code == 200
@@ -374,7 +395,7 @@ class TestTrackDetail:
             db.session.commit()
 
             _login(client, user)
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
             html = rv.data.decode()
 
             assert rv.status_code == 200
@@ -397,7 +418,7 @@ class TestTrackDetail:
             db.session.commit()
 
             _login(client, user)
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
 
             assert rv.status_code == 200
             assert b'No sessions at this track yet' in rv.data
@@ -416,7 +437,7 @@ class TestTrackDetail:
             db.session.commit()
 
             _login(client, user)
-            rv = client.get(f'/tracks/{track.id}')
+            rv = client.get(f'/tracks/{track.slug}')
 
             assert rv.status_code == 200
             assert b'Not configured' in rv.data  # no S/F gate
@@ -434,7 +455,7 @@ class TestTrackDetail:
             rv = client.get('/tracks/')
 
             assert rv.status_code == 200
-            assert f'href="/tracks/{track.id}"'.encode() in rv.data
+            assert f'href="/tracks/{track.slug}"'.encode() in rv.data
 
 
 def _dna_card(track_id, corners=1, length_m=1234.0):
@@ -472,7 +493,7 @@ class TestLandingFeaturedTracks:
 
             assert rv.status_code == 200
             assert 'Featured Circuit' in html
-            assert f'href="/tracks/{featured.id}"' in html
+            assert f'href="/tracks/{featured.slug}"' in html
             assert '7 corners' in html
             assert '1.2 km' in html
             assert 'No Card Circuit' not in html
