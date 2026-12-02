@@ -68,9 +68,10 @@
 /* ---- DNA card pieces ---- */
 .dna-elevation { width: 100%; height: 240px; }
 
-/* lap strip: the circuit unrolled, 0 -> lap length */
+/* lap strip: the circuit unrolled, 0 -> lap length. It doubles as the
+   replay player timeline — click or drag to scrub. */
 .dna-strip { position: relative; height: 88px; margin-top: 4px;
-    user-select: none; }
+    user-select: none; cursor: pointer; touch-action: pan-y; }
 .dna-strip svg { position: absolute; inset: 0; width: 100%; height: 60px; }
 .dna-strip .strip-label { position: absolute; transform: translateX(-50%);
     font-size: 0.62rem; font-weight: 600; color: var(--bb-text-muted);
@@ -114,10 +115,12 @@
 @media (prefers-reduced-motion: reduce) {
     .dna-skel .dna-skel-bar { animation: none; } }
 
-/* replay marker on the map */
-.dna-replay-marker { width: 14px; height: 14px; border-radius: 50%;
-    background: #f59e0b; border: 2px solid #fff;
-    box-shadow: 0 0 10px rgba(245,158,11,0.95); }
+/* replay dot: painted on a canvas over the map (same approach as the
+   race-line analysis) so it sits pixel-exact on the trajectory — a
+   MapKit annotation would anchor at its element's bottom centre and
+   float the dot off the racing line */
+#map-container .dna-replay-canvas { position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 
 .dna-summary { background: var(--bb-surface-alt); border: 1px solid var(--bb-border);
     border-radius: 8px; padding: 12px 14px; }

@@ -7,11 +7,15 @@
  * The technical layers — DNA fingerprint radar and the full
  * dimension table — live in a collapsed Details section.
  *
- * The reference lap replays as a sighting lap: a marker on the
- * page's single MapKit map at lap-time pace (camera follows when
- * zoomed in), a synced cursor sweeping the lap strip, corner blocks
- * lighting as they are passed, and a live callout naming the current
- * or next turn with BRAKE flashes before braking zones.
+ * The reference lap replays as a sighting lap: a dot painted on a
+ * canvas over the page's single MapKit map (pixel-exact on the line,
+ * same approach as the race-line analysis) at lap-time pace, with the
+ * camera dropped to a close follow altitude; a synced cursor sweeps
+ * the lap strip, corner blocks light as they are passed, and a live
+ * callout names the current or next turn with BRAKE flashes before
+ * braking zones. The lap strip doubles as the player timeline —
+ * click or drag it to scrub the lap forwards and backwards — and
+ * the replay runs at 2× by default.
  *
  * Cross-linking: hovering a driving note, lap-strip segment or
  * corner-table row highlights the matching arc on the map — for
@@ -35,8 +39,17 @@ window.TrackDNA = (function() {
     var compareSessionId = null;   // user's best session here -> raceline
 
     var stripCursor = null;      // lap-strip replay cursor element
-    var replay = { raf: null, playing: false, speed: 1, marker: null,
+    // replay defaults to 2×: 1× crawls at kart pace
+    var replay = { raf: null, playing: false, speed: 2,
+                   canvas: null,
+                   dot: { visible: false, lat: null, lon: null },
                    played: 0, t0: 0, btn: null, map: null };
+
+    /* the follow-cam altitude during the sighting lap (metres above
+     * ground). The map's default camera floor (250 m) is a whole-track
+     * overview — far too high to ride along — so the range is widened
+     * and the camera drops to this for the replay. */
+    var FOLLOW_CAMERA_M = 60;
     var hoverOverlay = null;     // persistent hover arc on the map
     var hoverGen = 0;            // guards async races on hover changes
 
@@ -366,6 +379,31 @@ window.TrackDNA = (function() {
         // replay cursor (positioned by the replay loop)
         stripCursor = el("div", "dna-strip-cursor");
         strip.appendChild(stripCursor);
+
+        // the strip doubles as the player timeline: click or
+        // press-and-drag to move the sighting lap forwards and
+        // backwards (below the driving notes, where the eye already
+        // is while reading them)
+        var scrubbing = false;
+        function scrubS(e) {
+            var rect = strip.getBoundingClientRect();
+            var frac = (e.clientX - rect.left) / rect.width;
+            frac = Math.max(0.0, Math.min(1.0, frac));
+            return frac * L;
+        }
+        strip.addEventListener("pointerdown", function(e) {
+            if (e.button !== undefined && e.button !== 0) return;
+            scrubbing = true;
+            try { strip.setPointerCapture(e.pointerId); } catch (err) {}
+            seekTo(scrubS(e));
+            e.preventDefault();
+        });
+        strip.addEventListener("pointermove", function(e) {
+            if (scrubbing) seekTo(scrubS(e));
+        });
+        var endScrub = function() { scrubbing = false; };
+        strip.addEventListener("pointerup", endScrub);
+        strip.addEventListener("pointercancel", endScrub);
     }
 
     // ---- DNA fingerprint radar -------------------------------------------------------
@@ -587,6 +625,7 @@ window.TrackDNA = (function() {
             o.value = String(opt[0]);
             speed.appendChild(o);
         });
+        speed.value = String(replay.speed);      // default 2×
         speed.addEventListener("change", function() {
             // restart the elapsed clock at the current position
             if (replay.playing) {
@@ -646,6 +685,100 @@ window.TrackDNA = (function() {
             return;
         }
         startReplay();
+    }
+
+    /* ---- the replay dot: a canvas over the map ------------------------
+     *
+     * Drawn exactly like the race-line analysis dot — projected with
+     * convertCoordinateToPointOnPage and painted with ctx.arc — so it
+     * lands pixel-exact on the trajectory. A mapkit.Annotation would
+     * anchor its element at the bottom centre, floating the dot off
+     * the racing line. */
+    function ensureReplayLayer(tm) {
+        if (replay.canvas || !tm.map) return;
+        var container = document.getElementById("map-container");
+        if (!container) return;
+        var canvas = document.createElement("canvas");
+        canvas.className = "dna-replay-canvas";
+        container.appendChild(canvas);
+        replay.canvas = canvas;
+        replay.map = tm.map;
+        // the dot must follow the map: press-to-pan, refits, window
+        // scroll and resize all move it under the canvas
+        var redraw = function() { drawReplayDot(); };
+        tm.map.addEventListener("region-change-end", redraw);
+        window.addEventListener("resize", redraw);
+        window.addEventListener("scroll", redraw, true);
+    }
+
+    function drawReplayDot() {
+        var canvas = replay.canvas;
+        if (!canvas || !replay.map) return;
+        var dpr = window.devicePixelRatio || 1;
+        var rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        var ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        if (!replay.dot.visible || replay.dot.lat === null) return;
+        var pt = replay.map.convertCoordinateToPointOnPage(
+            new mapkit.Coordinate(replay.dot.lat, replay.dot.lon));
+        if (!pt) return;
+        var x = pt.x - rect.left - window.scrollX;
+        var y = pt.y - rect.top - window.scrollY;
+        if (x < -20 || y < -20 || x > rect.width + 20
+                || y > rect.height + 20) return;
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, 6.283);
+        ctx.fillStyle = "#f59e0b";
+        ctx.shadowColor = "rgba(245,158,11,0.95)";
+        ctx.shadowBlur = 10;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+    }
+
+    /* seek the sighting lap to a lap-frame s position — the lap strip
+     * doubles as the player timeline. Moves the dot, cursor, callout
+     * and passed marks; the clock continues from there whether the
+     * replay is playing or paused. */
+    function seekTo(s) {
+        var lap = card.dataset && card.dataset.lap_time_s;
+        var traj = card.support && card.support.trajectory;
+        if (!lap || !traj || !traj.points.length
+                || !(traj.length_m > 0)) return;
+        var L = traj.length_m;
+        s = Math.max(0.0, Math.min(L, s));
+        replay.played = s / L * lap;
+        replay.t0 = performance.now();
+        withTrackMap(function(tm) {
+            ensureReplayLayer(tm);
+            replay.dot.visible = true;
+            var pos = trajAt(traj.points, s);
+            if (pos) {
+                replay.dot.lat = pos.lat;
+                replay.dot.lon = pos.lon;
+                drawReplayDot();
+                // the camera rides along with the timeline, playing
+                // or paused — that is the point of scrubbing
+                tm.map.setCenterAnimated(
+                    new mapkit.Coordinate(pos.lat, pos.lon), false);
+            }
+        });
+        if (stripCursor) {
+            stripCursor.style.display = "block";
+            stripCursor.style.left = (s / L * 100) + "%";
+        }
+        updateCallout(s);
+        markPassed(s);
+        if (!replay.playing && replay.btn) {
+            replay.btn.innerHTML = '<i class="bi bi-play-fill"></i>'
+                + ' Play from here';
+        }
     }
 
     function setCallout(text, brake) {
@@ -738,21 +871,16 @@ window.TrackDNA = (function() {
         withTrackMap(function(tm) {
             replay.map = tm.map;
             setMapInteraction(tm.map, false);
-            if (!replay.marker) {
-                replay.marker = new mapkit.Annotation(
-                    new mapkit.Coordinate(traj.points[0][1],
-                                          traj.points[0][2]),
-                    function() {
-                        var node = document.createElement("div");
-                        node.className = "dna-replay-marker";
-                        return node;
-                    },
-                    { draggable: false, enabled: false,
-                      displayPriority:
-                          mapkit.Annotation.DisplayPriority.Required });
-                tm.map.addAnnotation(replay.marker);
-            }
-            replay.marker.visible = true;
+            ensureReplayLayer(tm);
+            // drop the camera to the follow altitude — the map's
+            // default camera floor is a whole-track overview, far
+            // too high to ride along at kart scale
+            try {
+                tm.map.cameraZoomRange = new mapkit.CameraZoomRange(
+                    FOLLOW_CAMERA_M, 5000000);
+                tm.map.setCameraDistanceAnimated(FOLLOW_CAMERA_M, true);
+            } catch (err) { /* keep the current zoom */ }
+            replay.dot.visible = true;
             replay.playing = true;
             replay.t0 = performance.now();
             replay.btn.innerHTML = '<i class="bi bi-pause-fill"></i>'
@@ -772,12 +900,13 @@ window.TrackDNA = (function() {
                 var s = elapsed * L / lap;
                 var pos = trajAt(traj.points, s);
                 if (pos) {
-                    replay.marker.coordinate =
-                        new mapkit.Coordinate(pos.lat, pos.lon);
+                    replay.dot.lat = pos.lat;
+                    replay.dot.lon = pos.lon;
+                    drawReplayDot();
                     // keep the dot visible when zoomed in: follow it
                     // (same as the race line comparison)
-                    tm.map.setCenterAnimated(replay.marker.coordinate,
-                                             false);
+                    tm.map.setCenterAnimated(
+                        new mapkit.Coordinate(pos.lat, pos.lon), false);
                 }
                 if (stripCursor)
                     stripCursor.style.left = (s / L * 100) + "%";
@@ -794,7 +923,8 @@ window.TrackDNA = (function() {
         cancelAnimationFrame(replay.raf);
         replay.played = 0;
         setMapInteraction(replay.map, true);
-        if (replay.marker) replay.marker.visible = false;
+        replay.dot.visible = false;
+        drawReplayDot();
         if (stripCursor) stripCursor.style.display = "none";
         setCallout("");
         clearPassed();
@@ -802,9 +932,16 @@ window.TrackDNA = (function() {
             + ' Replay reference lap';
         if (finished) {
             var traj = card.support && card.support.trajectory;
-            if (traj && traj.points.length)
+            if (traj && traj.points.length) {
                 pulseAt({ lat: traj.points[0][1],
                           lon: traj.points[0][2] });
+                // back to the whole-track overview after the ride
+                withTrackMap(function(tm) {
+                    if (tm.refit) tm.refit(traj.points.map(function(p) {
+                        return { lat: p[1], lon: p[2] };
+                    }));
+                });
+            }
         }
     }
 
