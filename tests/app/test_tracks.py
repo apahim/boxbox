@@ -3,7 +3,7 @@
 from datetime import date, datetime, timezone
 
 from app import db
-from app.models import User, Track, Session, visible_tracks_for_user
+from app.models import User, Track, TrackDnaCard, Session, visible_tracks_for_user
 
 
 def _make_user(email, admin=False):
@@ -310,7 +310,7 @@ class TestTrackDetail:
 
             assert rv.status_code == 404
 
-    def test_anonymous_redirected(self, app, client):
+    def test_anonymous_personal_track_404(self, app, client):
         with app.app_context():
             user = _make_user('user@test.com')
             db.session.add(user)
@@ -320,7 +320,41 @@ class TestTrackDetail:
 
             rv = client.get(f'/tracks/{track.id}')
 
-            assert rv.status_code == 302
+            assert rv.status_code == 404
+
+    def test_anonymous_official_track_is_public(self, app, client):
+        with app.app_context():
+            track = self._make_track(owner_id=None)
+            db.session.commit()
+
+            rv = client.get(f'/tracks/{track.id}')
+            html = rv.data.decode()
+
+            assert rv.status_code == 200
+            assert 'Test Track' in html
+            # catalog content only: no personal sections, no edit
+            assert 'Your Sessions Here' not in html
+            assert 'Edit Setup' not in html
+            assert 'Sign in' in html  # the sign-in CTA
+
+    def test_anonymous_list_shows_official_only(self, app, client):
+        with app.app_context():
+            owner = _make_user('owner@test.com')
+            db.session.add(owner)
+            db.session.flush()
+            official = self._make_track(owner_id=None, name='Public Circuit')
+            official.slug = 'public_circuit'
+            personal = self._make_track(owner_id=owner.id, name='Private Circuit')
+            personal.slug = 'private_circuit'
+            db.session.commit()
+
+            rv = client.get('/tracks/')
+            html = rv.data.decode()
+
+            assert rv.status_code == 200
+            assert 'Public Circuit' in html
+            assert 'Private Circuit' not in html
+            assert 'Add Track' not in html  # no create button for anonymous
 
     def test_detail_shows_sessions_and_stats(self, app, client):
         with app.app_context():
@@ -401,3 +435,72 @@ class TestTrackDetail:
 
             assert rv.status_code == 200
             assert f'href="/tracks/{track.id}"'.encode() in rv.data
+
+
+def _dna_card(track_id, corners=1, length_m=1234.0):
+    return TrackDnaCard(
+        track_id=track_id, methodology_version='1',
+        params_json={}, dimensions_json={}, dataset_json={},
+        support_json={
+            'trajectory': {'length_m': length_m, 'points': [
+                [0, 52.000, -7.000], [0, 52.001, -7.001],
+                [0, 52.002, -7.000], [0, 52.001, -6.999]]},
+            'consensus': {'corners': [{'name': f'T{i}'}
+                                      for i in range(corners)]},
+        },
+        overall_score=42.0,
+    )
+
+
+class TestLandingFeaturedTracks:
+    def _track(self, name, slug, owner_id=None):
+        return Track(slug=slug, name=name, lat=52.0, lon=-7.0,
+                     created_by=owner_id)
+
+    def test_landing_features_official_tracks_with_cards(self, app, client):
+        with app.app_context():
+            featured = self._track('Featured Circuit', 'featured')
+            db.session.add(featured)
+            db.session.flush()
+            db.session.add(_dna_card(featured.id, corners=7))
+            # official track without a DNA card: not featured
+            db.session.add(self._track('No Card Circuit', 'no_card'))
+            db.session.commit()
+
+            rv = client.get('/')
+            html = rv.data.decode()
+
+            assert rv.status_code == 200
+            assert 'Featured Circuit' in html
+            assert f'href="/tracks/{featured.id}"' in html
+            assert '7 corners' in html
+            assert '1.2 km' in html
+            assert 'No Card Circuit' not in html
+            assert 'Browse all tracks' in html
+
+    def test_landing_hides_personal_tracks(self, app, client):
+        with app.app_context():
+            user = _make_user('user@test.com')
+            db.session.add(user)
+            db.session.flush()
+            personal = self._track('Private Circuit', 'private',
+                                   owner_id=user.id)
+            db.session.add(personal)
+            db.session.flush()
+            db.session.add(_dna_card(personal.id))
+            db.session.commit()
+
+            rv = client.get('/')
+
+            assert rv.status_code == 200
+            assert b'Private Circuit' not in rv.data
+
+    def test_landing_without_cards_has_no_section(self, app, client):
+        with app.app_context():
+            db.session.add(self._track('No Card Circuit', 'no_card'))
+            db.session.commit()
+
+            rv = client.get('/')
+
+            assert rv.status_code == 200
+            assert b'Explore the tracks' not in rv.data

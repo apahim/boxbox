@@ -238,6 +238,33 @@ def create_app(config_name=None):
     def index():
         if current_user.is_authenticated:
             return redirect(url_for('sessions.list_sessions'))
-        return render_template('landing.html')
+
+        # Featured tracks for the landing page: official tracks with a
+        # computed Track DNA card (the circuit-guide content worth
+        # showing off), capped at a grid of six.
+        from app.models import Track, TrackDnaCard
+        from app.track_dna.badges import badge_svg
+
+        featured_tracks = []
+        for track in (Track.query.filter_by(created_by=None)
+                      .order_by(Track.name).all()):
+            card = (TrackDnaCard.query.filter_by(track_id=track.id)
+                    .order_by(TrackDnaCard.methodology_version.desc()).first())
+            if card is None:
+                continue
+            trajectory = (card.support_json or {}).get('trajectory') or {}
+            featured_tracks.append({
+                'track': track,
+                'badge': badge_svg(trajectory),
+                'corner_count': len(
+                    ((card.support_json or {}).get('consensus') or {})
+                    .get('corners') or []),
+                'length_m': trajectory.get('length_m'),
+            })
+            if len(featured_tracks) >= 6:
+                break
+
+        return render_template('landing.html',
+                               featured_tracks=featured_tracks)
 
     return app

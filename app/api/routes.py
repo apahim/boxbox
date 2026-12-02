@@ -338,11 +338,9 @@ def api_tracks():
 @bp.route('/tracks/<int:track_id>/dna')
 def track_dna(track_id):
     """The track's Track DNA card (official tracks only — cards are
-    public-catalog statements, and official tracks are visible to
-    every authenticated user, so no further scoping applies)."""
-    if not current_user.is_authenticated:
-        return jsonify(error='Authentication required'), 401
-
+    public-catalog statements about the circuit, so the endpoint is
+    open: official tracks are publicly viewable, personal tracks
+    404 regardless of authentication)."""
     track = db.session.get(Track, track_id)
     if track is None or track.created_by is not None:
         return jsonify(error='Track not found'), 404

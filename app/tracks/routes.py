@@ -19,9 +19,14 @@ def _slugify(name):
 
 
 @bp.route('/')
-@login_required
 def list_tracks():
-    tracks = visible_tracks_for_user(current_user.id).all()
+    """The track catalog. Official tracks are public; signed-in users
+    additionally see their own personal tracks."""
+    is_authenticated = current_user.is_authenticated
+    if is_authenticated:
+        tracks = visible_tracks_for_user(current_user.id).all()
+    else:
+        tracks = Track.query.filter_by(created_by=None).order_by(Track.name).all()
 
     # Batch count queries to avoid per-track N+1
     corner_counts = dict(
@@ -34,25 +39,30 @@ def list_tracks():
     own_session_counts = {}
     all_session_counts = {}
     if track_ids:
-        own_session_counts = dict(
-            db.session.query(Session.track_id, func.count(Session.id))
-            .filter(Session.track_id.in_(track_ids),
-                    Session.user_id == current_user.id)
-            .group_by(Session.track_id)
-            .all()
-        )
-        all_session_counts = dict(
-            db.session.query(Session.track_id, func.count(Session.id))
-            .filter(Session.track_id.in_(track_ids))
-            .group_by(Session.track_id)
-            .all()
-        )
+        if is_authenticated:
+            own_session_counts = dict(
+                db.session.query(Session.track_id, func.count(Session.id))
+                .filter(Session.track_id.in_(track_ids),
+                        Session.user_id == current_user.id)
+                .group_by(Session.track_id)
+                .all()
+            )
+        # anonymous visitors and admins see total track activity
+        if not is_authenticated or current_user.is_admin:
+            all_session_counts = dict(
+                db.session.query(Session.track_id, func.count(Session.id))
+                .filter(Session.track_id.in_(track_ids))
+                .group_by(Session.track_id)
+                .all()
+            )
 
     official_tracks = []
     user_tracks = []
 
     for t in tracks:
-        if t.created_by == current_user.id or (t.created_by is None and current_user.is_admin):
+        if not is_authenticated:
+            session_count = all_session_counts.get(t.id, 0)
+        elif t.created_by == current_user.id or (t.created_by is None and current_user.is_admin):
             session_count = all_session_counts.get(t.id, 0)
         else:
             session_count = own_session_counts.get(t.id, 0)
@@ -72,19 +82,25 @@ def list_tracks():
 
 
 @bp.route('/<int:track_id>')
-@login_required
 def detail(track_id):
+    """One track's page. Official tracks are public — anonymous
+    visitors get the catalog content (map, corners, Track DNA) but
+    none of the personal, session-derived sections."""
     track = db.session.get(Track, track_id)
     if not track:
         abort(404)
 
-    # Same visibility as the tracks list: own tracks + official tracks
+    # Same visibility as the tracks list: own tracks + official
+    # tracks; anonymous visitors see official tracks only.
+    is_authenticated = current_user.is_authenticated
     is_official = (track.created_by is None)
-    is_owner = (track.created_by == current_user.id) and not is_official
+    is_owner = (is_authenticated and not is_official
+                and track.created_by == current_user.id)
     if not is_official and not is_owner:
         abort(404)
 
-    can_edit = is_owner or (is_official and current_user.is_admin)
+    can_edit = is_owner or (is_official and is_authenticated
+                            and current_user.is_admin)
 
     corners = TrackCorner.query.filter_by(track_id=track.id).order_by(TrackCorner.sort_order).all()
     corners_list = [
@@ -96,9 +112,12 @@ def detail(track_id):
         for c in corners
     ]
 
-    sessions = Session.query.filter_by(
-        user_id=current_user.id, track_id=track.id,
-    ).order_by(Session.date.desc(), Session.id.desc()).all()
+    if is_authenticated:
+        sessions = Session.query.filter_by(
+            user_id=current_user.id, track_id=track.id,
+        ).order_by(Session.date.desc(), Session.id.desc()).all()
+    else:
+        sessions = []
 
     best_lap = min((s.best_lap_time for s in sessions if s.best_lap_time), default=None)
     # the session holding that best lap — the raceline comparison

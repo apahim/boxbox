@@ -319,14 +319,17 @@ def test_admin_dashboard_shows_reference_state(app, client):
 # ---- API endpoints -------------------------------------------------------
 
 
-def test_api_dna_requires_auth(app, client):
+def test_api_dna_public_for_official(app, client):
+    """The DNA card is a public-catalog statement: anonymous visitors
+    can fetch it for official tracks."""
     with app.app_context():
         _admin, track, _session = _seed_official()
         db.session.commit()
         track_id = track.id
 
     resp = client.get(f'/api/tracks/{track_id}/dna')
-    assert resp.status_code == 401
+    assert resp.status_code == 200
+    assert resp.get_json()['card'] is None  # no card computed yet
 
 
 def test_api_dna_official_only(app, client):

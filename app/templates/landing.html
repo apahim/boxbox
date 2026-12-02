@@ -239,6 +239,59 @@
         line-height: 1.5;
     }
 
+    /* ---- Featured tracks ---- */
+    .landing-tracks {
+        padding: 4rem 0;
+        border-top: 1px solid var(--bb-border);
+    }
+    .track-card {
+        text-decoration: none;
+        color: var(--bb-text);
+        transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+    }
+    .track-card:hover {
+        border-color: var(--bb-text-dim);
+        color: var(--bb-text);
+        box-shadow: 0 0 28px rgba(229, 62, 62, 0.22);
+        transform: translateY(-2px);
+    }
+    .track-card-badge {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.75rem 1.25rem 0.5rem;
+        border-bottom: 1px solid var(--bb-border);
+        color: var(--bb-text-muted);
+    }
+    .track-card-badge svg {
+        width: 96px;
+        height: 96px;
+    }
+    .track-card:hover .track-card-badge {
+        color: var(--bb-red);
+    }
+    .track-card .track-card-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 0.75rem;
+        font-size: 0.75rem;
+        color: var(--bb-text-muted);
+        margin: 0.35rem 0 0;
+    }
+    .track-card .track-card-meta .bi {
+        color: var(--bb-text-dim);
+    }
+    .landing-tracks-more {
+        display: inline-block;
+        margin-top: 1.75rem;
+        font-size: 0.9rem;
+        color: var(--bb-text-muted);
+        text-decoration: none;
+    }
+    .landing-tracks-more:hover {
+        color: var(--bb-text);
+    }
+
     /* ---- How it works ---- */
     .landing-steps {
         padding: 4rem 0 5rem;
@@ -412,6 +465,37 @@
         </div>
     </div>
 </section>
+
+<!-- Featured tracks -->
+{% if featured_tracks %}
+<section class="landing-tracks">
+    <h2 class="landing-features-heading">Explore the tracks</h2>
+    <p class="landing-features-sub">Circuit guides with corner-by-corner driving notes — free to browse.</p>
+    <div class="row g-3">
+        {% for item in featured_tracks %}
+        <div class="col-md-6 col-lg-4 reveal">
+            <a href="{{ url_for('tracks.detail', track_id=item.track.id) }}" class="card feature-card track-card">
+                <div class="track-card-badge">
+                    {% if item.badge %}{{ item.badge | safe }}{% else %}<i class="bi bi-geo-alt" style="font-size:2.5rem;"></i>{% endif %}
+                </div>
+                <div class="feature-card-body">
+                    <h5><i class="bi bi-flag"></i> {{ item.track.name }}</h5>
+                    <div class="track-card-meta">
+                        <span><i class="bi bi-sign-turn-right"></i> {{ item.corner_count }} corner{{ 's' if item.corner_count != 1 }}</span>
+                        {% if item.length_m %}
+                        <span><i class="bi bi-rulers"></i> {{ (item.length_m / 1000)|round(1) }} km</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    <div class="text-center">
+        <a href="{{ url_for('tracks.list_tracks') }}" class="landing-tracks-more">Browse all tracks &rarr;</a>
+    </div>
+</section>
+{% endif %}
 
 <!-- How it works -->
 <section class="landing-steps">
