@@ -57,7 +57,11 @@
 .map-legend .chip-corner { background: #3498db; }
 
 /* ---- Track DNA hero: sticky map beside the content it drives ---- */
-@media (min-width: 992px) {
+/* the pinned block carries the whole player (controls, lap strip,
+   elevation profile) beside the map — pin it only when the viewport
+   is tall enough to show all of it; otherwise the column scrolls
+   normally (and nothing can slide under a pinned block) */
+@media (min-width: 992px) and (min-height: 880px) {
     .dna-map-sticky { position: sticky; top: 1rem; }
 }
 
@@ -66,7 +70,7 @@
 .track-badge svg { width: 42px; height: 42px; }
 
 /* ---- DNA card pieces ---- */
-.dna-elevation { width: 100%; height: 240px; }
+.dna-radar { width: 100%; }
 
 /* lap strip: the circuit unrolled, 0 -> lap length. It doubles as the
    replay player timeline — click or drag to scrub. */
@@ -112,9 +116,12 @@
 .dna-controls .btn { padding: .3rem .7rem; }
 .dna-strip-hint { font-size: 0.68rem; color: var(--bb-text-muted);
     margin-bottom: 2px; }
+/* elevation profile: part of the player under the map, compact */
+.dna-elevation { width: 100%; height: 150px; }
 @media (max-width: 575.98px) {
     .dna-controls .dna-callout { flex-basis: 100%; }
     .dna-controls .btn { padding: .4rem .85rem; }
+    .dna-elevation { height: 110px; }
 }
 
 /* DNA card loading skeleton */

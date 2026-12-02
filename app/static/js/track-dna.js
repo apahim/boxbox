@@ -10,12 +10,13 @@
  * The reference lap replays as a sighting lap: a dot painted on a
  * canvas over the page's single MapKit map (pixel-exact on the line,
  * same approach as the race-line analysis) at lap-time pace, with the
- * camera dropped to a close follow altitude; a synced cursor sweeps
- * the lap strip, corner blocks light as they are passed, and a live
- * callout names the current or next turn with BRAKE flashes before
- * braking zones. The lap strip doubles as the player timeline —
- * click or drag it to scrub the lap forwards and backwards — and
- * the replay runs at 2× by default.
+ * the camera dropped to a close follow altitude; synced cursors
+ * sweep the lap strip and the elevation profile, corner blocks
+ * light as they are passed, and a live callout names the current
+ * or next turn with BRAKE flashes before braking zones. The lap
+ * strip doubles as the player timeline — click or drag it to scrub
+ * the lap forwards and backwards — and the replay runs at 2× by
+ * default.
  *
  * Cross-linking: hovering a driving note, lap-strip segment or
  * corner-table row highlights the matching arc on the map — for
@@ -23,12 +24,12 @@
  * everywhere it appears.
  *
  * The template provides the slots this renders into: #dna-player
- * (replay controls + the lap strip, under the sticky map so the
- * controls sit next to the map they drive), #dna-main (score,
- * summary, driving notes) beside the map, and #dna-lower (corner
- * table, elevation, collapsed details) below. A loading skeleton
- * shows after 200ms; a track without a card gets a quiet notice and
- * a failed fetch an inline warning.
+ * (replay controls, the lap strip as the scrubber and the elevation
+ * profile, under the sticky map so the player sits next to the map
+ * it drives), #dna-main (score, summary, driving notes) beside the
+ * map, and #dna-lower (corner table, collapsed details) below. A
+ * loading skeleton shows after 200ms; a track without a card gets a
+ * quiet notice and a failed fetch an inline warning.
  */
 window.TrackDNA = (function() {
     var container = null;
@@ -48,6 +49,13 @@ window.TrackDNA = (function() {
                    canvas: null,
                    dot: { visible: false, lat: null, lon: null },
                    played: 0, t0: 0, btn: null, map: null };
+
+    /* the elevation profile rides the player too: its Plotly chart
+     * (trace 1 is the cursor marker) tracks the current lap position
+     * while the sighting lap plays or the strip is scrubbed */
+    var elevationChart = null;
+    var elevationPoints = null;
+    var elevationLastUpdate = 0;
 
     /* the follow-cam altitude during the sighting lap (metres above
      * ground). The map's default camera floor (250 m) is a whole-track
@@ -781,6 +789,7 @@ window.TrackDNA = (function() {
         }
         updateCallout(s);
         markPassed(s);
+        updateElevationCursor(s, true);
         if (!replay.playing && replay.btn) {
             replay.btn.innerHTML = '<i class="bi bi-play-fill"></i>'
                 + ' Play from here';
@@ -918,6 +927,7 @@ window.TrackDNA = (function() {
                     stripCursor.style.left = (s / L * 100) + "%";
                 updateCallout(s);
                 markPassed(s);
+                updateElevationCursor(s, true);
                 replay.raf = requestAnimationFrame(frame);
             }
             replay.raf = requestAnimationFrame(frame);
@@ -931,6 +941,7 @@ window.TrackDNA = (function() {
         setMapInteraction(replay.map, true);
         replay.dot.visible = false;
         drawReplayDot();
+        hideElevationCursor();
         if (stripCursor) stripCursor.style.display = "none";
         setCallout("");
         clearPassed();
@@ -963,7 +974,8 @@ window.TrackDNA = (function() {
         var profile = card.support && card.support.elevation
             && card.support.elevation.profile;
         if (!profile || !profile.points || profile.points.length < 2) return;
-        holder.appendChild(el("h6", "mt-3 mb-2", "Elevation Profile"));
+        holder.appendChild(el("div", "dna-strip-hint",
+            "Elevation profile"));
         var chartDiv = el("div", "dna-elevation");
         holder.appendChild(chartDiv);
         var xs = profile.points.map(function(p) { return p[0]; });
@@ -972,17 +984,57 @@ window.TrackDNA = (function() {
             x: xs, y: ys, mode: "lines",
             line: { color: "#3b82f6", width: 2, shape: "spline" },
             fill: "tozeroy", fillcolor: "rgba(59,130,246,0.08)"
+        }, {
+            // the player cursor — hidden until the lap plays or the
+            // strip is scrubbed
+            x: [null], y: [null], mode: "markers",
+            marker: { size: 9, color: "#f59e0b",
+                      line: { color: "#fff", width: 2 } },
+            hoverinfo: "skip", showlegend: false, visible: false
         }], {
-            margin: { l: 45, r: 10, t: 10, b: 32 },
+            margin: { l: 45, r: 10, t: 5, b: 24 },
             xaxis: { title: { text: "Distance (m)" },
                      gridcolor: "rgba(128,128,128,0.15)" },
-            yaxis: { title: { text: "Elevation (m)" },
-                     gridcolor: "rgba(128,128,128,0.15)" },
+            yaxis: { gridcolor: "rgba(128,128,128,0.15)" },
             paper_bgcolor: "transparent",
             plot_bgcolor: "transparent",
-            font: { size: 11 },
+            font: { size: 10 },
             showlegend: false
         }, { displayModeBar: false, responsive: true });
+        elevationChart = chartDiv;
+        elevationPoints = profile.points;
+        elevationLastUpdate = 0;
+    }
+
+    /* move the elevation cursor to a lap-frame s position: interpolate
+     * the profile grid there and restyle the marker trace. Throttled
+     * during playback (Plotly restyles are not free); the scrubber
+     * calls it the same way — 100 ms is plenty for a dot to read as
+     * moving with the lap. */
+    function updateElevationCursor(s, throttle) {
+        if (!elevationChart || !elevationPoints) return;
+        var now = performance.now();
+        if (throttle && now - elevationLastUpdate < 100) return;
+        elevationLastUpdate = now;
+        var pts = elevationPoints;
+        var span = pts[pts.length - 1][0];
+        if (!(span > 0)) return;
+        var wrapped = ((s % span) + span) % span;
+        var lo = 0, hi = pts.length - 1;
+        while (hi - lo > 1) {
+            var mid = (lo + hi) >> 1;
+            if (pts[mid][0] <= wrapped) lo = mid; else hi = mid;
+        }
+        var a = pts[lo], b = pts[hi];
+        var frac = (wrapped - a[0]) / (b[0] - a[0] || 1);
+        var h = a[1] + frac * (b[1] - a[1]);
+        Plotly.restyle(elevationChart,
+            { x: [[wrapped]], y: [[h]], visible: true }, [1]);
+    }
+
+    function hideElevationCursor() {
+        if (!elevationChart) return;
+        Plotly.restyle(elevationChart, { visible: false }, [1]);
     }
 
     // ---- card rendering ---------------------------------------------------------
@@ -1023,13 +1075,17 @@ window.TrackDNA = (function() {
         if (mainCard) mainCard.hidden = false;
 
         // the player (play/pause, speed, callout + the lap strip as
-        // the scrubber) renders into #dna-player under the map when
-        // the template provides it — the controls belong next to the
+        // the scrubber, and the elevation profile with its synced
+        // cursor) renders into #dna-player under the map when the
+        // template provides it — the controls belong next to the
         // map they drive, especially on mobile where the content
         // column is a long scroll away
         var player = playerSlot || mainSlot;
         renderReplayControls(player, card);
         renderLapStrip(player, card);
+        loadPlotly(function() {
+            renderElevation(player, card);
+        }, player);
 
         renderHeader(mainSlot, card);
         renderSummary(mainSlot, card);
@@ -1039,9 +1095,6 @@ window.TrackDNA = (function() {
             lowerSlot.innerHTML = "";
             renderCorners(lowerSlot, card);
             renderDetails(lowerSlot, card);
-            loadPlotly(function() {
-                renderElevation(lowerSlot, card);
-            }, lowerSlot);
             var lowerCard = document.getElementById("dna-lower-card");
             if (lowerCard) lowerCard.hidden = false;
         }
