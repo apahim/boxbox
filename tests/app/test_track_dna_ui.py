@@ -105,6 +105,40 @@ def test_trajectory_decimation_cap(app, monkeypatch):
         assert len(traj['points']) <= 10
 
 
+def test_trajectory_long_g_channel(app):
+    """The trajectory carries the braking/acceleration colour channel:
+    one value per point, negative under braking (the seed's decel
+    ramps), positive on the exit ramps, with a sane colour magnitude."""
+    with app.app_context():
+        _admin, track, session = _seed_official()
+        _set_reference(track, session)
+        from app.track_dna.cards import build_card
+
+        traj = build_card(track.id)[1]['trajectory']
+        assert len(traj['long_g']) == traj['n_points']
+        assert 0.15 <= traj['long_g_absmax'] <= 1.5
+        assert min(traj['long_g']) < -0.1     # braking (G)
+        assert max(traj['long_g']) > 0.1      # acceleration (G)
+
+
+def test_trajectory_long_g_absent_without_speed(app):
+    """No speed channel on the reference lap -> no colour channel;
+    the map falls back to the plain trajectory line."""
+    with app.app_context():
+        admin = make_user(admin=True)
+        track = make_track()
+        session = seed_dna_session(track, admin, with_speed=False)
+        track.reference_session_id = session.id
+        track.reference_lap_number = 1
+        db.session.commit()
+        from app.track_dna.cards import build_card
+
+        traj = build_card(track.id)[1]['trajectory']
+        assert traj is not None
+        assert 'long_g' not in traj
+        assert 'long_g_absmax' not in traj
+
+
 # ---- admin picker endpoints -------------------------------------------
 
 

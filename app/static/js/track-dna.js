@@ -492,20 +492,51 @@ window.TrackDNA = (function() {
         holder.appendChild(wrap);
     }
 
-    // ---- map overlays: trajectory + braking zones on the page map -----------------
+    // ---- map overlays: trajectory + corner markers on the page map ---------------
 
     function addDnaOverlays(card) {
         var traj = card.support && card.support.trajectory;
         if (!traj || !traj.points || !traj.points.length) return;
         withTrackMap(function(tm) {
-            // trajectory (the reference lap's line), loop closed
-            // implicitly
-            var coords = traj.points.map(function(p) {
-                return new mapkit.Coordinate(p[1], p[2]);
-            });
-            coords.push(coords[0]);
-            tm.addPolyline(coords, { lineWidth: 3,
-                strokeColor: "#3b82f6", strokeOpacity: 0.95 });
+            var pts = traj.points;
+
+            /* the reference lap's line, loop closed implicitly. With
+             * the long-G channel each segment is coloured by
+             * longitudinal acceleration — red under braking, green
+             * under acceleration, the same RdYlGn scale the lap
+             * deep-dive's Braking & Acceleration map uses. This
+             * replaced the B#/b# zone-marker labels: zone troughs
+             * localise imprecisely, and the coloured line tells the
+             * same story continuously. Cards without the channel
+             * (pre-2.2) fall back to a plain blue line. */
+            var lg = traj.long_g;
+            var absmax = traj.long_g_absmax;
+            if (lg && lg.length === pts.length && absmax > 0
+                    && window.MapHelpers
+                    && MapHelpers.colorscaleRGB) {
+                var toCoord = function(p) {
+                    return new mapkit.Coordinate(p[1], p[2]);
+                };
+                for (var i = 0; i < pts.length; i++) {
+                    var j = (i + 1) % pts.length;
+                    var g = (lg[i] + lg[j]) / 2;
+                    var frac = Math.max(0.0, Math.min(1.0,
+                        0.5 + g / (2.0 * absmax)));
+                    var rgb = MapHelpers.colorscaleRGB("RdYlGn", frac);
+                    tm.addPolyline([toCoord(pts[i]), toCoord(pts[j])], {
+                        lineWidth: 4,
+                        strokeColor: "rgb(" + rgb[0] + "," + rgb[1]
+                            + "," + rgb[2] + ")",
+                        strokeOpacity: 0.95 });
+                }
+            } else {
+                var coords = pts.map(function(p) {
+                    return new mapkit.Coordinate(p[1], p[2]);
+                });
+                coords.push(coords[0]);
+                tm.addPolyline(coords, { lineWidth: 3,
+                    strokeColor: "#3b82f6", strokeOpacity: 0.95 });
+            }
 
             // corner markers at the apexes: the same T1..Tn the
             // driving notes, lap strip and corner table use, colored
@@ -523,25 +554,6 @@ window.TrackDNA = (function() {
                 tm.addLabel(new mapkit.Coordinate(pos.lat, pos.lon),
                     "T" + (i + 1),
                     CORNER_COLORS[c.class] || "#3498db", title);
-            });
-
-            // braking zones + minor zones at s_trough
-            var braking = card.support.braking || {};
-            (braking.zones || []).forEach(function(z, i) {
-                var pos = trajAt(traj.points, z.s_trough);
-                if (!pos) return;
-                tm.addLabel(new mapkit.Coordinate(pos.lat, pos.lon),
-                    "B" + (i + 1), "#e74c3c",
-                    "Braking zone: " + z.reduction_pct
-                    + "% speed reduction");
-            });
-            (braking.minor_zones || []).forEach(function(z, i) {
-                var pos = trajAt(traj.points, z.s_trough);
-                if (!pos) return;
-                tm.addLabel(new mapkit.Coordinate(pos.lat, pos.lon),
-                    "b" + (i + 1), "#e67e22",
-                    "Minor braking zone: " + z.reduction_pct
-                    + "% speed reduction");
             });
 
             tm.refit(traj.points.map(function(p) {

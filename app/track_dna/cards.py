@@ -13,6 +13,9 @@ pattern): the admin-page trigger and the CLI are the only callers.
 import math
 from dataclasses import asdict
 
+import numpy as np
+from scipy.ndimage import uniform_filter1d
+
 from app import db
 from app.models import Track, TrackDnaCard
 from app.track_dna.reference import load_reference, reference_verdict
@@ -32,19 +35,58 @@ from scripts.analysis.track_dna_score import (
     overall_score,
 )
 
+# v2.2: the trajectory gains a longitudinal-acceleration channel
+# (long_g + long_g_absmax) that colours the DNA map's trajectory
+# red/green (braking/acceleration) — the lap deep-dive's Braking &
+# Acceleration view. It replaces the B#/b# zone markers on the map,
+# whose trough positions localised imprecisely.
 # v2.1: corner speed classes recalibrated to rental-kart radii
 # (slow < 15 m, medium 15-26 m, fast >= 26 m) — dimensions 5-7
 # proportions shift accordingly
-METHODOLOGY_VERSION = '2.1'
+METHODOLOGY_VERSION = '2.2'
 
 # Cap on the emitted trajectory's point count — enough for a smooth
 # satellite-map polyline at ~3-5 m spacing on a 1 km circuit while
 # keeping the stored card small.
 MAX_TRAJECTORY_POINTS = 300
 
+# Circular smoothing window (metres) for the trajectory's
+# longitudinal-acceleration channel — raw v·dv/ds on GPS speed is
+# too noisy to read as colour.
+LONG_G_SMOOTH_M = 20.0
+
+
+def _long_g_channel(consensus):
+    """Smoothed longitudinal acceleration (G) on the circuit grid.
+
+    ``a = v · dv/ds`` from the reference lap's speed channel
+    (m/s² → G), circularly smoothed over ``LONG_G_SMOOTH_M`` so the
+    map can colour the trajectory red under braking and green under
+    acceleration — the deep-dive Braking & Acceleration view —
+    instead of pinning point markers on braking-zone troughs.
+    Returns ``None`` when the lap has no usable speed channel.
+    """
+    geo = consensus.laps[0].geometry
+    speed = getattr(geo, 'speed', None)
+    grid = np.asarray(consensus.grid, dtype=float)
+    if speed is None or len(speed) != grid.size or grid.size < 5:
+        return None
+    v = np.asarray(speed, dtype=float)
+    if not np.all(np.isfinite(v)):
+        return None
+    spacing = float(np.median(np.diff(grid)))
+    if not (spacing > 0.0):
+        return None
+    a = v * np.gradient(v, grid)                # m/s²
+    window = max(3, int(round(LONG_G_SMOOTH_M / spacing)))
+    window = min(window, grid.size)
+    a = uniform_filter1d(a, size=window, mode='wrap')
+    return a / 9.81                             # G
+
 
 def _trajectory_block(consensus, track):
-    """Decimated (s, lat, lon) trajectory for the map.
+    """Decimated (s, lat, lon) trajectory for the map, with the
+    braking/acceleration colour channel when the lap has speed.
 
     The loader projects telemetry about the track datum
     (``project_to_meters`` with ``center=(track.lat, track.lon)``); this
@@ -69,11 +111,21 @@ def _trajectory_block(consensus, track):
         points.append([round(s, 1),
                        round(track.lat + y / 110540.0, 6),
                        round(track.lon + x / kx, 6)])
-    return {
+    block = {
         'length_m': round(float(consensus.length_m), 2),
         'n_points': len(points),
         'points': points,
     }
+    long_g = _long_g_channel(consensus)
+    if long_g is not None:
+        block['long_g'] = [round(float(g), 3)
+                           for g in long_g[::stride]]
+        # symmetric colour magnitude: the 98th percentile of |g|
+        # clamped to a sane kart range, so one noise spike cannot
+        # wash out the map colours
+        mag = float(np.percentile(np.abs(long_g), 98.0))
+        block['long_g_absmax'] = round(min(max(mag, 0.15), 1.5), 2)
+    return block
 
 
 def build_card(track_id, engine_params=DEFAULT_PARAMS,

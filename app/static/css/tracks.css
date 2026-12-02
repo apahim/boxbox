@@ -47,13 +47,14 @@
     border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 .map-legend .swatch-sf { background: #2ecc71; }
 .map-legend .swatch-corner { background: #e74c3c; }
-.map-legend .swatch-lap { background: #3b82f6; }
+/* the trajectory's longitudinal-acceleration colouring — same RdYlGn
+   stops the map segments use (red = braking, green = acceleration) */
+.map-legend .swatch-accel { width: 22px;
+    background: linear-gradient(to right, #d73027, #ffffbf, #1a9850); }
 .map-legend .chip { display: inline-block; font-size: 0.62rem; font-weight: 700;
     color: #fff; padding: 0 5px; border-radius: 3px; margin-right: 5px;
     line-height: 1.4; }
 .map-legend .chip-corner { background: #3498db; }
-.map-legend .chip-brake { background: #e74c3c; }
-.map-legend .chip-minor { background: #e67e22; }
 
 /* ---- Track DNA hero: sticky map beside the content it drives ---- */
 @media (min-width: 992px) {
